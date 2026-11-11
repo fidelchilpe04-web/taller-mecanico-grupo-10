@@ -1,0 +1,311 @@
+:root {
+  --bg: #16181c;
+  --bg-panel: #1f2226;
+  --bg-panel-2: #262a2f;
+  --border: #34383e;
+  --accent: #ff6a2b;
+  --accent-hover: #ff8347;
+  --text: #eef0f2;
+  --text-muted: #9aa1a8;
+  --ok: #3ecf8e;
+  --warn: #f0b429;
+  --info: #4fa3f7;
+  --danger: #ef5350;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  min-height: 100vh;
+  position: relative; /* necesario para que el fondo fotográfico se ancle detrás */
+}
+
+/* =========================================================
+   FONDO FOTOGRÁFICO
+   Capa fija detrás de todo el layout. Se pone la foto y ENCIMA
+   un degradado oscuro (mismo tono que --bg) para que el texto,
+   las tarjetas y la sidebar sigan siendo legibles sin perder
+   la identidad visual oscura del taller.
+   Coloca tu imagen en: public/img/taller-fondo.jpg
+   ========================================================= */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(180deg, rgba(20, 22, 26, 0.55), rgba(20, 22, 26, 0.75)),
+    url('../img/taller-fondo.png');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+a {
+  text-decoration: none;
+  color: inherit;
+}
+
+.sidebar {
+  width: 260px;
+  background: var(--bg-panel);
+  border-right: 1px solid var(--border);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  height: 100vh;
+  overflow-y: auto; /* Mejora: permite scroll si hay muchos enlaces */
+}
+
+.logo-taller {
+  font-size: 1.2rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--accent);
+  margin-bottom: 30px;
+  padding-bottom: 15px;
+  border-bottom: 2px dashed var(--border);
+}
+
+.nav-menu {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nav-link {
+  display: flex;
+  align-items: center;
+  padding: 12px 16px;
+  border-radius: 6px;
+  font-weight: 500;
+  transition: all .2s ease;
+  color: var(--text-muted);
+}
+
+.nav-link:hover, .nav-link.active {
+  background: var(--bg-panel-2);
+  color: var(--accent);
+  border-left: 4px solid var(--accent);
+}
+
+.main-content {
+  margin-left: 260px;
+  padding: 40px;
+  width: calc(100% - 260px);
+  min-height: 100vh;
+}
+
+.header-seccion {
+  display: flex;
+  justify-content: space-between; /* Corregido */
+  align-items: center;
+  margin-bottom: 30px;
+  flex-wrap: wrap;
+  gap: 15px;
+}
+
+.titulo-seccion {
+  font-size: 1.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 10px 20px;
+  border-radius: 6px;
+  font-weight: 600; /* Corregido */
+  cursor: pointer;
+  transition: all .2s;
+  border: none;
+  font-size: .9rem;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+}
+.btn-primary:hover {
+  background: var(--accent-hover);
+}
+
+.btn-secondary {
+  background: var(--bg-panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.btn-secondary:hover {
+  background: var(--border);
+}
+
+.btn-danger {
+  background: var(--danger);
+  color: #fff;
+}
+.btn-danger:hover {
+  opacity: .9;
+}
+
+.card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 25px;
+  box-shadow: 0 4px 6px rgba(0,0,0,.15);
+}
+
+.table-container {
+  width: 100%;
+  overflow-x: auto;
+  margin-top: 15px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+th {
+  background: var(--bg-panel-2);
+  padding: 14px 16px;
+  color: var(--text-muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: .8rem;
+  letter-spacing: .5px;
+  border-bottom: 2px solid var(--border);
+}
+
+td {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: .95rem;
+}
+
+tr:hover td {
+  background: rgba(255,255,255,.02);
+}
+
+.form-group {
+  margin-bottom: 20px;
+}
+
+.form-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--text-muted);
+  font-size: .9rem;
+  font-weight: 500;
+}
+
+.form-control {
+  width: 100%;
+  padding: 12px;
+  background: var(--bg-panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: .95rem;
+  transition: border .2s;
+}
+
+.form-control:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.form-acciones {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+  margin-top: 30px;
+}
+
+.ficha-estado {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-size: .8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  position: relative;
+  padding-left: 22px;
+}
+
+.ficha-estado::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.est-ingresado {
+  background: rgba(79,163,247,.15);
+  color: var(--info);
+}
+
+.est-en-revision, .est-en-reparacion {
+  background: rgba(240,180,41,.15);
+  color: var(--warn);
+}
+
+.est-reparado, .est-entregado {
+  background: rgba(62,207,142,.15);
+  color: var(--ok);
+}
+
+.alert-error {
+  background: rgba(239,83,80,.1);
+  border-left: 4px solid var(--danger);
+  color: var(--danger);
+  padding: 15px;
+  border-radius: 4px;
+  margin-bottom: 25px;
+}
+
+.toast-notif {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: var(--bg-panel-2);
+  border-left: 4px solid var(--ok);
+  padding: 15px 25px;
+  border-radius: 4px;
+  box-shadow: 0 10px 25px rgba(0,0,0,.3);
+  display: none;
+  z-index: 1000;
+}
+
+@media(max-width:768px) {
+  body {
+    flex-direction: column;
+  }
+  .sidebar {
+    width: 100%;
+    height: auto;
+    position: relative;
+  }
+  .main-content {
+    margin-left: 0;
+    width: 100%;
+    padding: 20px;
+  }
+}

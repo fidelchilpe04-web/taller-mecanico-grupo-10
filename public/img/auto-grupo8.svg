@@ -1,0 +1,32 @@
+<svg width="1600" height="900" viewBox="0 0 680 380" xmlns="http://www.w3.org/2000/svg" role="img">
+<title>Ilustración de un auto en taller mecánico con placa Grupo 8</title>
+<desc>Silueta plana de un auto naranja sobre fondo grafito oscuro, con una placa trasera color hueso que dice GRUPO 8, piso de taller con franjas diagonales.</desc>
+<defs>
+<radialGradient id="glow" cx="50%" cy="55%" r="60%">
+<stop offset="0%" stop-color="#3a2214"/>
+<stop offset="100%" stop-color="#14161a"/>
+</radialGradient>
+<pattern id="piso" width="40" height="40" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+<rect width="40" height="40" fill="#181a1e"/>
+<rect width="20" height="40" fill="#1f2226"/>
+</pattern>
+</defs>
+<rect x="0" y="0" width="680" height="380" fill="url(#glow)"/>
+<rect x="0" y="340" width="680" height="40" fill="url(#piso)"/>
+<rect x="0" y="340" width="680" height="3" fill="#ff6a2b" opacity="0.5"/>
+<ellipse cx="350" cy="336" rx="280" ry="14" fill="#000000" opacity="0.4"/>
+<rect x="120" y="235" width="460" height="65" rx="18" fill="#ff6a2b"/>
+<polygon points="220,235 260,170 430,170 470,235" fill="#e0591f"/>
+<polygon points="232,231 266,183 338,183 338,231" fill="#14161a"/>
+<polygon points="352,183 424,183 458,231 352,231" fill="#14161a"/>
+<rect x="122" y="252" width="16" height="18" rx="5" fill="#ffe6ad"/>
+<circle cx="230" cy="300" r="36" fill="#14161a"/>
+<circle cx="230" cy="300" r="16" fill="#c7ccd1"/>
+<circle cx="230" cy="300" r="5" fill="#3a3f46"/>
+<circle cx="470" cy="300" r="36" fill="#14161a"/>
+<circle cx="470" cy="300" r="16" fill="#c7ccd1"/>
+<circle cx="470" cy="300" r="5" fill="#3a3f46"/>
+<rect x="525" y="258" width="110" height="34" rx="4" fill="#f4f1e8" stroke="#14161a" stroke-width="2.5"/>
+<text x="580" y="281" text-anchor="middle" font-size="16" font-weight="700" letter-spacing="1.5" fill="#14161a" font-family="Arial, sans-serif">GRUPO 8</text>
+<text x="60" y="40" font-size="13" font-weight="700" letter-spacing="2" fill="#9aa1a8" font-family="Arial, sans-serif">TALLER MECÁNICO</text>
+</svg>

@@ -1,0 +1,9 @@
+# Credenciales reales de base de datos — NUNCA se sube a GitHub.
+# Solo config/.env.example (plantilla) va en el repositorio.
+config/.env
+
+# Archivos del sistema operativo / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
