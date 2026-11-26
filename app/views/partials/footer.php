@@ -12,5 +12,6 @@
     $versionJs = file_exists($rutaJs) ? filemtime($rutaJs) : time();
     ?>
     <script src="js/javascripapp.js?v=<?= $versionJs ?>"></script>
+<script src="js/mostrar-password.js"></script>
 </body>
 </html>

@@ -309,3 +309,32 @@ tr:hover td {
     padding: 20px;
   }
 }
+
+/* Botón para mostrar/ocultar contraseña */
+.password-envoltura {
+  position: relative;
+}
+
+.password-envoltura .form-control {
+  padding-right: 46px;
+}
+
+.password-ojo {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 6px;
+  color: var(--text-muted);
+  opacity: .8;
+}
+
+.password-ojo:hover,
+.password-ojo:focus-visible {
+  opacity: 1;
+}
