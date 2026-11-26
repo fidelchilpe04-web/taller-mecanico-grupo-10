@@ -8,8 +8,7 @@
     </div>
 </div>
 <p style="color:var(--text-muted); font-size:.85rem; margin-top:-12px; margin-bottom:16px;">
-    El CSV "Power BI" no incluye nombre, correo ni teléfono — solo edad, ciudad, género e ID
-    (para cruzar con las solicitudes de servicio). Es el que corresponde entregar en la tarea de SIA.
+    El CSV anónimo no incluye nombre, correo ni teléfono.
 </p>
 
 <div class="card">
