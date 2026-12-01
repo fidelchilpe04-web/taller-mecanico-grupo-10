@@ -15,10 +15,11 @@ con JavaScript (Fetch API).
 
 | Integrante | Rol | Responsabilidad principal |
 |---|---|---|
-| [Fidel Gardel Chilpe Reyes] | Líder de Base de Datos / Backend MVC | Esquema MySQL, clases Repository con PDO, estructura Model-Controller |
-| [Verónica Cecilia López Plúas] | Líder de Frontend / Vistas | HTML5/CSS3, identidad visual, plantillas de vista |
-| [Tatiana Arleth Balladares Coello] | Líder de Seguridad y API REST | Autenticación, CSRF, XSS, auditoría OWASP, endpoints REST |
-| [Adonis Jhiret Escobar Quiñonez] | Líder de Despliegue y Documentación | Configuración de entorno, despliegue, PDF, video |
+| Fidel Gardel Chilpe Reyes | Líder de Base de Datos / Backend MVC | Esquema MySQL, clases Repository con PDO, estructura Model-Controller |
+| Verónica Cecilia López Plúas | Líder de Frontend / Vistas | HTML5/CSS3, identidad visual, plantillas de vista |
+| Tatiana Arleth Balladares Coello | Líder de Seguridad y API REST | Autenticación, CSRF, XSS, auditoría OWASP, endpoints REST |
+| Adonis Jhiret Escobar Quiñonez | Líder de Despliegue y Documentación | Configuración de entorno, despliegue, PDF, video |
+| Carlos Bryan Chávez Franco | Líder de Pruebas y Control de Calidad (QA) | Casos de prueba por rol, verificación del registro público de clientes y de las exportaciones CSV, evidencias de funcionamiento |
 
 ---
 
@@ -29,6 +30,8 @@ con JavaScript (Fetch API).
 - **Base de datos:** MySQL, acceso vía PDO con *prepared statements*
 - **Arquitectura:** MVC (Model-View-Controller) con patrón Repository
 - **Servidor local:** XAMPP (Apache + MySQL + PHP)
+- **Despliegue en la nube:** Docker (`Dockerfile`) + Railway, código en GitHub
+- **Exportación de datos:** CSV anonimizados para análisis en Power BI
 
 ---
 
@@ -40,6 +43,8 @@ proyecto/
 │   ├── index.php              ← front controller (enruta todas las peticiones)
 │   ├── css/estilos.css
 │   ├── js/javascripapp.js     ← consume la API REST con Fetch
+│   ├── js/mostrar-password.js ← botón "ojo" para ver/ocultar la contraseña
+│   ├── api/repuestos.php      ← API REST (GET/POST/PUT/DELETE), JSON, protegida por sesión+CSRF
 │   └── img/
 ├── app/
 │   ├── controllers/           ← reciben la petición, llaman al Model, entregan la vista
@@ -58,21 +63,20 @@ proyecto/
 │   │   └── ClienteRepository.php
 │   ├── views/                 ← plantillas de presentación (sin lógica de negocio ni SQL)
 │   │   ├── vehiculos/, ordenes/, repuestos/, mecanicos/, auth/, clientes/
-│   │   └── partials/ (header, footer)
+│   │   ├── errores/403.php    ← pantalla "No tienes acceso a esta área"
+│   │   └── partials/ (header, footer y sus versiones *_cliente para el rol Cliente)
 │   └── core/
 │       ├── Database.php       ← conexión PDO única (singleton); lee config/.env o variables de entorno reales
 │       ├── Auth.php           ← sesión, login/logout, control de rol
 │       └── Csrf.php           ← generación y validación de token CSRF
-├── public/api/
-│   └── repuestos.php          ← API REST (GET/POST/PUT/DELETE), JSON, protegida por sesión+CSRF
-│                                 (vive dentro de public/ para que funcione en hosts que solo
-│                                 publican esa carpeta, ej. Railway/Render)
 ├── config/
 │   └── .env.example           ← plantilla de credenciales de BD (copiar como .env)
 ├── database/
 │   └── esquema.sql            ← script de creación de tablas + semilla del usuario Admin
 ├── docs/
 │   └── auditoria_owasp.md     ← checklist de seguridad OWASP Top 10
+├── Dockerfile                 ← cómo construir y ejecutar el proyecto en Railway (PHP 8.2 + pdo_mysql)
+├── .gitignore                 ← excluye config/.env (credenciales reales)
 └── README.md
 ```
 
@@ -81,10 +85,10 @@ proyecto/
 ## 4. Instalación local (XAMPP)
 
 1. Copiar la carpeta `proyecto/` completa dentro de `C:\xampp\htdocs\`.
-   > Se publica la carpeta `proyecto/` completa (no solo `public/`) porque
+   > Se copia la carpeta `proyecto/` completa (no solo `public/`) porque
    > `Database.php`, `Auth.php` y las vistas usan rutas relativas hacia
-   > `app/` y `config/.env`. En un host en la nube (ver sección 12) solo se
-   > publica `public/`, y por eso la API REST vive en `public/api/`.
+   > `app/` y `config/.env`. En la nube (ver sección 12) el `Dockerfile` también
+   > copia el proyecto completo y solo expone `public/` al navegador.
 
 2. Iniciar Apache y MySQL desde el Panel de Control de XAMPP.
 
@@ -123,8 +127,9 @@ Copiar el resultado (empieza con `$2y$10$...`) y pegarlo en
 
 ## 6. Roles y permisos
 
-El sistema diferencia 3 roles con permisos distintos (control de acceso
-verificado en el servidor, en `public/index.php`, no solo ocultando botones):
+El sistema diferencia 3 roles de personal del taller con permisos distintos
+(más el rol público Cliente, descrito después de esta tabla). El control de
+acceso se verifica en el servidor, en `public/index.php`, no solo ocultando botones:
 
 | Acción | Admin | Recepción | Mecánico |
 |---|:---:|:---:|:---:|
@@ -136,6 +141,7 @@ verificado en el servidor, en `public/index.php`, no solo ocultando botones):
 | Gestionar mecánicos / registrar usuarios | ✅ | ❌ | ❌ |
 | Ver todas las órdenes activas | ✅ | ✅ | ❌ (solo las suyas) |
 | Cambiar el estado de una orden | ✅ | ✅ | ✅ |
+| Ver clientes registrados y exportar CSV | ✅ | ❌ | ❌ |
 
 Un Mecánico solo ve las órdenes que tiene asignadas (vía
 `OrdenTrabajoRepository::listarPorMecanico()`), gracias al vínculo opcional
@@ -251,7 +257,7 @@ Checklist completo en `docs/auditoria_owasp.md`. Resumen:
 
 ## 10. Video demostrativo
 
-📺 [https://youtu.be/x_Q6fJpTgv4?si=IM2fATV5MwY_WsIG] — máx. 5 minutos, sistema funcionando en vivo:
+📺 [Ver video en YouTube](https://youtu.be/x_Q6fJpTgv4?si=IM2fATV5MwY_WsIG) — máx. 5 minutos, sistema funcionando en vivo:
 login seguro, CRUD completo contra MySQL, JOIN, transacción, roles
 diferenciados y al menos una llamada a la API REST vía Fetch.
 
@@ -259,47 +265,54 @@ diferenciados y al menos una llamada a la API REST vía Fetch.
 
 ## 11. Repositorio público en GitHub
 
-El proyecto está preparado para subirse a un repositorio público:
+El código se sube a GitHub (con GitHub Desktop o con `git`):
 
 - `.gitignore` excluye `config/.env` (credenciales reales) — solo se sube
   `config/.env.example` como plantilla.
 - No hay credenciales, tokens ni datos reales de clientes en el código ni
   en `database/esquema.sql` (la fila sembrada del Admin trae un **hash**
   de contraseña, no la contraseña en texto plano).
-- **Antes de hacer público el link de la app** (no solo el repo): cambiar
-  la contraseña del Admin a una distinta de `admin123` — el hash de ese
-  valor es público en este repositorio, así que mantenerla sería una
-  cuenta de administrador con clave conocida.
-
-```
-git init
-git add .
-git commit -m "Proyecto final Taller Mecanico"
-git branch -M main
-git remote add origin https://github.com/TU-USUARIO/TU-REPO.git
-git push -u origin main
-```
+- **Antes de importar el esquema en un servidor público**: reemplazar el
+  hash de ejemplo del Admin por uno propio (sección 5). Si se dejara el
+  de ejemplo, quedaría una cuenta de administrador con clave conocida.
 
 ---
 
 ## 12. Despliegue público (Railway)
 
+🌐 **Aplicación en línea:** [taller-mecanico-grupo-10-production.up.railway.app](https://taller-mecanico-grupo-10-production.up.railway.app)
+(cualquier persona puede registrarse como Cliente desde la pantalla de inicio de sesión).
+
 Para conseguir un link público real (necesario para que personas externas
 se registren como clientes), el proyecto puede desplegarse en
-[Railway](https://railway.com), que ofrece MySQL de un clic:
+[Railway](https://railway.com), que ofrece MySQL de un clic.
 
-1. Subir el repo a GitHub (sección 11).
+El repositorio incluye un `Dockerfile` en la raíz con instrucciones
+explícitas de cómo construir el servidor PHP (en vez de depender de la
+detección automática de Railway, que en este proyecto llegó a confundir
+la carpeta `public/` con un sitio estático y no instalaba la extensión
+`pdo_mysql` por defecto). Railway detecta el `Dockerfile` solo y lo usa
+automáticamente — no hace falta configurar "Root Directory" ni variables
+de extensiones de PHP.
+
+1. Subir el repo a GitHub (sección 11), con el `Dockerfile` incluido.
 2. En Railway: *New Project* → *Deploy from GitHub repo*.
 3. Agregar una base de datos: *Create* → *Database* → *Add MySQL*.
-4. En el servicio PHP → *Variables*, enlazar las credenciales del servicio
-   MySQL: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`
-   (ej. `DB_HOST = ${{MySQL.MYSQLHOST}}`).
-5. En el servicio PHP → *Settings* → *Root Directory* = `public`.
-6. Importar `database/esquema.sql` (pestaña *Data* del servicio MySQL, o
-   la plantilla de phpMyAdmin de Railway) — generando antes un hash de
-   contraseña real para el Admin.
-7. *Settings* → *Networking* → *Generate Domain* → obtiene la URL pública
-   (ej. `tuproyecto-production.up.railway.app`), lista para compartir.
+4. En el servicio de la app → *Variables*, enlazar las credenciales del
+   servicio MySQL: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`
+   (ej. `DB_HOST = ${{MySQL.MYSQLHOST}}`). **`DB_NAME` debe escribirse
+   fijo como `TallerMecanico`**, no como `${{MySQL.MYSQLDATABASE}}`: esa
+   referencia apunta a la base por defecto de Railway (`railway`), que
+   está vacía, y la app fallaría con "tabla no encontrada".
+5. Importar `database/esquema.sql` — como Railway no trae phpMyAdmin
+   instalado, se agrega como *Template* aparte (buscar "phpMyAdmin" en
+   *+ Add* → *Template*, enlazándolo al servicio MySQL con
+   `PMA_HOST`/`PMA_PORT`), o desde el servidor/usuario/contraseña del
+   servicio MySQL en un cliente de BD. Generar antes un hash de
+   contraseña real para el Admin (no dejar `admin123`).
+6. En el servicio de la app → *Settings* → *Networking* → *Generate
+   Domain* → obtiene la URL pública (ej.
+   `tuproyecto-production.up.railway.app`), lista para compartir.
 
 ---
 
