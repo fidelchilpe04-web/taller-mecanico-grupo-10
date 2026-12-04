@@ -411,3 +411,49 @@ tr:hover td {
 .precio-promo { font-size: 1.7rem; font-weight: 800; color: var(--ok); }
 .precio-regular { color: var(--text-muted); text-decoration: line-through; }
 .promo-meta { color: var(--text-muted); font-size: .8rem; }
+
+/* =========================================================
+   Tarjetas de mecánico (selector al abrir/asignar una orden)
+   ========================================================= */
+.mec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+}
+.mec-opcion { position: relative; display: block; cursor: pointer; }
+.mec-opcion input {            /* el radio existe (teclado/lectores) pero no se ve */
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.mec-card {
+  height: 100%;
+  background: var(--bg-panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color .15s, box-shadow .15s;
+}
+.mec-opcion:hover .mec-card { border-color: var(--text-muted); }
+.mec-opcion input:checked + .mec-card {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.mec-opcion input:focus-visible + .mec-card { outline: 2px solid var(--info); outline-offset: 2px; }
+.mec-nombre { font-weight: 700; font-size: .95rem; }
+.mec-esp { color: var(--text-muted); font-size: .8rem; }
+.mec-pie { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.mec-estado {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: .75rem;
+  font-weight: 700;
+}
+.mec-libre   { background: rgba(62,207,142,.15); color: var(--ok); }
+.mec-parcial { background: rgba(240,180,41,.15); color: var(--warn); }
+.mec-ocupado { background: rgba(239,83,80,.15);  color: var(--danger); }
+.mec-carga { color: var(--text-muted); font-size: .75rem; }

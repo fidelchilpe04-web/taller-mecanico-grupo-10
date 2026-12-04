@@ -68,7 +68,63 @@ class OrdenTrabajoController
         $mecanicoRepo = new MecanicoRepository();
         $this->renderizar('ordenes/formulario', [
             'vehiculos' => $vehiculoRepo->listarTodos(),
-            'mecanicos' => $mecanicoRepo->listarTodos(),
+            'mecanicos' => $mecanicoRepo->listarConCarga(),
+        ]);
+    }
+
+    /**
+     * Admin y Recepción: asignar (o reasignar) el mecánico de una orden YA creada,
+     * por ejemplo una que llegó desde la cuenta de un cliente. Solo cambia el mecánico:
+     * no se puede tocar fecha, vehículo, costo ni descripción (eso sigue siendo del Admin
+     * en 'ordenes/editar'); el estado se cambia desde la lista, como siempre.
+     */
+    public function asignar(): void
+    {
+        Auth::requerirRol(['Admin', 'Recepcion']);
+
+        $id = (int) ($_GET['id'] ?? 0);
+        $orden = $this->repositorio->buscarConVehiculo($id);
+
+        if (!$orden) {
+            Auth::flash('error', 'La orden no existe.');
+            header('Location: index.php?ruta=ordenes');
+            exit;
+        }
+
+        $mecanicoRepo = new MecanicoRepository();
+
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (!Csrf::validar($_POST['csrf_token'] ?? null)) {
+                http_response_code(403);
+                die('Token de seguridad inválido. Actualice la página e intente nuevamente.');
+            }
+
+            if ($orden['Estado'] === 'Entregado') {
+                Auth::flash('error', 'La orden #' . $id . ' ya fue entregada: no se puede reasignar.');
+                header('Location: index.php?ruta=ordenes');
+                exit;
+            }
+
+            $idMecanico = !empty($_POST['idMecanico']) ? (int) $_POST['idMecanico'] : null;
+            $mecanico = $idMecanico !== null ? $mecanicoRepo->buscarPorId($idMecanico) : null;
+
+            if ($idMecanico !== null && !$mecanico) {
+                Auth::flash('error', 'El mecánico elegido no existe.');
+                header('Location: index.php?ruta=ordenes/asignar&id=' . $id);
+                exit;
+            }
+
+            $this->repositorio->asignarMecanico($id, $idMecanico);
+            Auth::flash('ok', $mecanico
+                ? 'Orden #' . $id . ' asignada a ' . $mecanico['Nombre'] . '.'
+                : 'Orden #' . $id . ' quedó sin mecánico asignado.');
+            header('Location: index.php?ruta=ordenes');
+            exit;
+        }
+
+        $this->renderizar('ordenes/asignar', [
+            'orden'     => $orden,
+            'mecanicos' => $mecanicoRepo->listarConCarga(),
         ]);
     }
 
@@ -99,7 +155,7 @@ class OrdenTrabajoController
         $this->renderizar('ordenes/formulario', [
             'orden'     => $this->repositorio->buscarPorId($id),
             'vehiculos' => $vehiculoRepo->listarTodos(),
-            'mecanicos' => $mecanicoRepo->listarTodos(),
+            'mecanicos' => $mecanicoRepo->listarConCarga(),
         ]);
     }
 

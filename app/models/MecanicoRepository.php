@@ -11,6 +11,9 @@ use PDO;
  */
 class MecanicoRepository
 {
+    /** Con este número de órdenes activas (o más) un mecánico se muestra como "Ocupado". */
+    public const ORDENES_PARA_OCUPADO = 2;
+
     private PDO $db;
 
     public function __construct()
@@ -28,6 +31,42 @@ class MecanicoRepository
              ORDER BY m.Nombre'
         );
         return $stmt->fetchAll();
+    }
+
+    /**
+     * Mecánicos con su carga actual, para las tarjetas de "asignar mecánico".
+     * "Orden activa" = la misma definición que la pantalla de Órdenes Activas:
+     * cualquier estado distinto de 'Entregado'.
+     */
+    public function listarConCarga(): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT m.IdMecanico, m.Nombre, m.Especialidad, COUNT(o.IdOrden) AS OrdenesActivas
+             FROM Mecanicos m
+             LEFT JOIN OrdenesTrabajo o ON o.IdMecanico = m.IdMecanico AND o.Estado <> :final
+             GROUP BY m.IdMecanico, m.Nombre, m.Especialidad
+             ORDER BY m.Nombre'
+        );
+        $stmt->execute([':final' => 'Entregado']);
+        return $stmt->fetchAll();
+    }
+
+    /**
+     * Etiqueta de estado según cuántas órdenes activas tiene:
+     *   0                      -> Libre
+     *   1                      -> Disponible (ya trabaja en una, pero aún puede recibir otra)
+     *   ORDENES_PARA_OCUPADO+  -> Ocupado
+     * @return array{texto:string, clase:string}
+     */
+    public static function estadoDeCarga(int $ordenesActivas): array
+    {
+        if ($ordenesActivas <= 0) {
+            return ['texto' => 'Libre', 'clase' => 'libre'];
+        }
+        if ($ordenesActivas >= self::ORDENES_PARA_OCUPADO) {
+            return ['texto' => 'Ocupado', 'clase' => 'ocupado'];
+        }
+        return ['texto' => 'Disponible', 'clase' => 'parcial'];
     }
 
     public function buscarPorId(int $id): ?array

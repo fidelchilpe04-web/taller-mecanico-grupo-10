@@ -49,13 +49,13 @@ $esAdmin = $rolActual === 'Admin';
                     <th>Costo Est.</th>
                     <th>Estado del Trabajo</th>
                     <th>Falla Reportada</th>
-                    <?php if ($esAdmin): ?><th>Acciones</th><?php endif; ?>
+                    <?php if ($puedeCrear): ?><th>Acciones</th><?php endif; ?>
                 </tr>
             </thead>
             <tbody>
                 <?php if (empty($ordenes)): ?>
                     <tr>
-                        <td colspan="<?= $esAdmin ? 8 : 7 ?>" style="text-align: center; color: var(--text-muted)">
+                        <td colspan="<?= $puedeCrear ? 8 : 7 ?>" style="text-align: center; color: var(--text-muted)">
                             No hay órdenes <?= $esAdmin ? 'de trabajo activas' : 'asignadas a ti' ?> en este momento.
                         </td>
                     </tr>
@@ -72,7 +72,13 @@ $esAdmin = $rolActual === 'Admin';
                                     <?= htmlspecialchars($o['Placa']) ?>
                                 </small>
                             </td>
-                            <td><?= htmlspecialchars($o['NombreMecanico'] ?? 'Sin Asignar') ?></td>
+                            <td>
+                                <?php if (!empty($o['NombreMecanico'])): ?>
+                                    <?= htmlspecialchars($o['NombreMecanico']) ?>
+                                <?php else: ?>
+                                    <span style="color: var(--warn); font-weight: 600;">Sin Asignar</span>
+                                <?php endif; ?>
+                            </td>
                             <td style="font-weight: 600; color: var(--ok);">
                                 <?= $o['CostoEstimado'] !== null ? '$' . htmlspecialchars(number_format((float) $o['CostoEstimado'], 2)) : '<span style="color: var(--text-muted)">Sin definir</span>' ?>
                             </td>
@@ -99,9 +105,17 @@ $esAdmin = $rolActual === 'Admin';
                                 title="<?= htmlspecialchars($o['DescripcionFalla']) ?>">
                                 <?= htmlspecialchars($o['DescripcionFalla']) ?>
                             </td>
-                            <?php if ($esAdmin): ?>
+                            <?php if ($puedeCrear): ?>
                             <td>
-                                <div style="display: flex; gap: 8px">
+                                <div style="display: flex; gap: 8px; flex-wrap: wrap">
+                                    <!-- Asignar / reasignar mecánico (Admin y Recepción). Solo cambia el mecánico. -->
+                                    <a href="index.php?ruta=ordenes/asignar&id=<?= (int) $o['IdOrden'] ?>"
+                                       class="btn btn-secondary"
+                                       style="padding: 6px 12px; font-size: .8rem">
+                                        <?= empty($o['NombreMecanico']) ? 'Asignar mecánico' : 'Reasignar' ?>
+                                    </a>
+
+                                    <?php if ($esAdmin): ?>
                                     <!-- Botón Editar (GET) -->
                                     <a href="index.php?ruta=ordenes/editar&id=<?= (int) $o['IdOrden'] ?>" 
                                        class="btn btn-secondary" 
@@ -119,6 +133,7 @@ $esAdmin = $rolActual === 'Admin';
                                             Eliminar
                                         </button>
                                     </form>
+                                    <?php endif; ?>
                                 </div>
                             </td>
                             <?php endif; ?>

@@ -46,18 +46,14 @@ $csrfToken = (session_status() === PHP_SESSION_ACTIVE && isset($_SESSION['csrf_t
             </select>
         </div>
 
-        <!-- Selector de Mecánico (opcional: el negocio permite "sin asignar") -->
+        <!-- Mecánico (opcional: el negocio permite "sin asignar"). Tarjetas con nombre,
+             especialidad y estado (Libre / Ocupado) según sus órdenes activas. -->
         <div class="form-group">
             <label class="form-label">Mecánico Responsable</label>
-            <select name="idMecanico" class="form-control">
-                <option value="">Sin asignar todavía</option>
-                <?php foreach ($mecanicos as $m): ?>
-                    <option value="<?= (int) $m['IdMecanico'] ?>" 
-                        <?= ($esEditar && !empty($orden['IdMecanico']) && (int) $orden['IdMecanico'] === (int) $m['IdMecanico']) ? 'selected' : '' ?>>
-                        <?= htmlspecialchars($m['Nombre'] . (!empty($m['Especialidad']) ? ' - ' . $m['Especialidad'] : '')) ?>
-                    </option>
-                <?php endforeach; ?>
-            </select>
+            <?php
+            $mecanicoSeleccionado = ($esEditar && !empty($orden['IdMecanico'])) ? (int) $orden['IdMecanico'] : 0;
+            include __DIR__ . '/../partials/selector_mecanico.php';
+            ?>
         </div>
 
         <?php if ($esEditar): ?>

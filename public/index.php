@@ -108,6 +108,7 @@ $rutas = [
     'ordenes/editar'    => [OrdenTrabajoController::class, 'editar'],
     'ordenes/eliminar'  => [OrdenTrabajoController::class, 'eliminar'],
     'ordenes/estado'    => [OrdenTrabajoController::class, 'cambiarEstado'],
+    'ordenes/asignar'   => [OrdenTrabajoController::class, 'asignar'],
 
     'repuestos'          => [RepuestoController::class, 'listar'],
     'repuestos/crear'    => [RepuestoController::class, 'crear'],
@@ -179,6 +180,7 @@ $rutasSoloAdmin = [
 $rutasAdminYRecepcion = [
     'vehiculos/crear',
     'ordenes/crear',
+    'ordenes/asignar',
 
     // Catálogo de promociones: crear, editar y pausar/activar (eliminar es solo Admin).
     'promociones', 'promociones/crear', 'promociones/editar', 'promociones/estado',

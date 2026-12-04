@@ -99,6 +99,28 @@ class OrdenTrabajoRepository
         return $row ?: null;
     }
 
+    /** Orden con los datos del vehículo, para la pantalla de asignación de mecánico. */
+    public function buscarConVehiculo(int $id): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT o.*, v.Placa, v.Marca, v.Modelo, v.Dueno, m.Nombre AS NombreMecanico
+             FROM OrdenesTrabajo o
+             INNER JOIN Vehiculos v ON o.IdVehiculo = v.IdVehiculo
+             LEFT JOIN Mecanicos m ON o.IdMecanico = m.IdMecanico
+             WHERE o.IdOrden = :id'
+        );
+        $stmt->execute([':id' => $id]);
+        $row = $stmt->fetch();
+        return $row ?: null;
+    }
+
+    /** Cambia ÚNICAMENTE el mecánico (null = dejar sin asignar). No toca ningún otro campo. */
+    public function asignarMecanico(int $idOrden, ?int $idMecanico): bool
+    {
+        $stmt = $this->db->prepare('UPDATE OrdenesTrabajo SET IdMecanico = :mec WHERE IdOrden = :id');
+        return $stmt->execute([':mec' => $idMecanico, ':id' => $idOrden]);
+    }
+
     public function crear(array $datos): int
     {
         $sql = 'INSERT INTO OrdenesTrabajo (FechaIngreso, DescripcionFalla, CostoEstimado, Estado, IdVehiculo, IdMecanico)
