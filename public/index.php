@@ -71,6 +71,7 @@ $rutas = [
     'auth/logout'             => [AuthController::class, 'logout'],
     'auth/registrar'          => [AuthController::class, 'registrar'],
     'auth/registrar-cliente'  => [AuthController::class, 'registrarCliente'],
+    'auth/cambiar-password'   => [AuthController::class, 'cambiarPassword'],
     'auth/verificar-correo'      => [VerificacionController::class, 'verificarCorreo'],
     'auth/reenviar-codigo'       => [VerificacionController::class, 'reenviar'],
     'auth/olvide-password'       => [VerificacionController::class, 'olvidePassword'],
@@ -203,7 +204,7 @@ if ($usuarioActual && $usuarioActual['rol'] === 'Cliente') {
         'cliente/ordenes', 'cliente/ordenes/crear',
         'cliente/catalogo', 'cliente/carrito', 'cliente/carrito/agregar', 'cliente/carrito/quitar',
         'cliente/checkout', 'cliente/pedidos', 'cliente/pedido',
-        'auth/logout',
+        'auth/logout', 'auth/cambiar-password',
     ];
     if (!in_array($ruta, $rutasPermitidasCliente, true)) {
         Auth::denegarAcceso();

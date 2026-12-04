@@ -20,13 +20,24 @@ class MecanicoRepository
 
     public function listarTodos(): array
     {
-        $stmt = $this->db->query('SELECT * FROM Mecanicos ORDER BY Nombre');
+        // LEFT JOIN: el Admin ve el correo de la cuenta vinculada sin tocar la base de datos.
+        $stmt = $this->db->query(
+            'SELECT m.*, u.Correo AS CorreoCuenta
+             FROM Mecanicos m
+             LEFT JOIN Usuarios u ON u.IdUsuario = m.IdUsuario
+             ORDER BY m.Nombre'
+        );
         return $stmt->fetchAll();
     }
 
     public function buscarPorId(int $id): ?array
     {
-        $stmt = $this->db->prepare('SELECT * FROM Mecanicos WHERE IdMecanico = :id');
+        $stmt = $this->db->prepare(
+            'SELECT m.*, u.Correo AS CorreoCuenta
+             FROM Mecanicos m
+             LEFT JOIN Usuarios u ON u.IdUsuario = m.IdUsuario
+             WHERE m.IdMecanico = :id'
+        );
         $stmt->execute([':id' => $id]);
         $row = $stmt->fetch();
         return $row ?: null;

@@ -77,6 +77,7 @@ $usuarioActual = Auth::usuario();
         <div class="usuario-sesion" style="margin-top:auto; padding:16px; border-top:1px solid var(--border); font-size:.85rem;">
             <div style="font-weight:600;"><?= htmlspecialchars($usuarioActual['nombre']) ?></div>
             <div style="color:var(--text-muted); margin-bottom:10px;"><?= htmlspecialchars($usuarioActual['rol']) ?></div>
+            <a href="index.php?ruta=auth/cambiar-password" class="btn btn-secondary" style="display:block; text-align:center; padding:8px; margin-bottom:8px;">Cambiar contraseña</a>
             <a href="index.php?ruta=auth/logout" class="btn btn-secondary" style="display:block; text-align:center; padding:8px;">Cerrar sesión</a>
         </div>
         <?php endif; ?>

@@ -222,6 +222,66 @@ class AuthController
     }
 
     /** Cliente que se registró pero nunca confirmó su correo. */
+    /**
+     * Cambiar la contraseña DESDE la cuenta (sesión iniciada), sin pasar por el
+     * login ni por el correo. Sirve a todos los roles. Exige la contraseña
+     * actual (por si alguien usa una sesión abierta ajena) y limita los
+     * intentos fallidos por sesión.
+     */
+    public function cambiarPassword(): void
+    {
+        $sesion = Auth::usuario();
+        $error  = null;
+
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (!Csrf::validar($_POST['csrf_token'] ?? null)) {
+                http_response_code(403);
+                die('Token de seguridad inválido. Actualice la página e intente nuevamente.');
+            }
+
+            $actual    = (string) ($_POST['password_actual'] ?? '');
+            $nueva     = (string) ($_POST['password_nueva'] ?? '');
+            $confirmar = (string) ($_POST['password_confirmar'] ?? '');
+
+            $bloqueoHasta = (int) ($_SESSION['cambio_pass_bloqueo'] ?? 0);
+            $usuario = (new UsuarioRepository())->buscarPorId((int) $sesion['id']);
+
+            if ($bloqueoHasta > time()) {
+                $error = 'Demasiados intentos fallidos. Espera unos minutos e intenta de nuevo.';
+            } elseif ($usuario === null || !password_verify($actual, $usuario['Password'])) {
+                $fallos = (int) ($_SESSION['cambio_pass_fallos'] ?? 0) + 1;
+                $_SESSION['cambio_pass_fallos'] = $fallos;
+                if ($fallos >= 5) {
+                    $_SESSION['cambio_pass_bloqueo'] = time() + 300;
+                    $_SESSION['cambio_pass_fallos']  = 0;
+                    $error = 'Demasiados intentos fallidos. Espera 5 minutos e intenta de nuevo.';
+                } else {
+                    $error = 'La contraseña actual no es correcta.';
+                }
+            } elseif (strlen($nueva) < 8) {
+                $error = 'La nueva contraseña debe tener al menos 8 caracteres.';
+            } elseif ($nueva !== $confirmar) {
+                $error = 'La confirmación no coincide con la nueva contraseña.';
+            } elseif (hash_equals($actual, $nueva)) {
+                $error = 'La nueva contraseña debe ser distinta de la actual.';
+            } else {
+                (new UsuarioRepository())->actualizarPassword((int) $usuario['IdUsuario'], password_hash($nueva, PASSWORD_DEFAULT));
+                unset($_SESSION['cambio_pass_fallos'], $_SESSION['cambio_pass_bloqueo']);
+                session_regenerate_id(true);
+                Csrf::regenerar();
+                Auth::flash('ok', 'Tu contraseña se cambió correctamente.');
+                header('Location: index.php?ruta=' . ($sesion['rol'] === 'Cliente' ? 'cliente/panel' : 'auth/cambiar-password'));
+                exit;
+            }
+        }
+
+        $this->renderizar('auth/cambiar_password', [
+            'error'     => $error,
+            'esCliente' => $sesion['rol'] === 'Cliente',
+            'csrfToken' => Csrf::token(),
+        ]);
+    }
+
     private function esClientePendiente(array $usuario): bool
     {
         return $usuario['Rol'] === 'Cliente' && empty($usuario['CorreoVerificado']);

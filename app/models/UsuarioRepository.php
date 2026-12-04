@@ -19,6 +19,14 @@ class UsuarioRepository
         return $row ?: null;
     }
 
+    public function buscarPorId(int $idUsuario): ?array
+    {
+        $stmt = $this->db->prepare('SELECT * FROM Usuarios WHERE IdUsuario = :id');
+        $stmt->execute([':id' => $idUsuario]);
+        $row = $stmt->fetch();
+        return $row ?: null;
+    }
+
     // $passwordHash ya debe venir generado con password_hash() (eso lo hace Seguridad, no aquí)
     // $correoVerificado: las cuentas de personal creadas por el Admin nacen verificadas;
     // las de Cliente (registro público) nacen sin verificar hasta que ingresen el código.

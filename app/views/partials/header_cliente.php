@@ -40,6 +40,7 @@ $usuarioActual = Auth::usuario();
         <span style="color:var(--text-muted); font-size:.85rem;">
             <?= htmlspecialchars($usuarioActual['nombre'] ?? '') ?>
         </span>
+        <a href="index.php?ruta=auth/cambiar-password" class="<?= $r === 'auth/cambiar-password' ? 'active' : '' ?>">Cambiar contraseña</a>
         <a href="index.php?ruta=auth/logout" class="btn btn-secondary" style="padding:6px 12px;">Cerrar sesión</a>
     </div>
     <div class="cliente-contenido">

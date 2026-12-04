@@ -43,6 +43,9 @@ $csrfToken = (session_status() === PHP_SESSION_ACTIVE && isset($_SESSION['csrf_t
                             <td>
                                 <?php if (!empty($m['IdUsuario'])): ?>
                                     <span class="ficha-estado est-reparado">Tiene cuenta</span>
+                                    <?php if (!empty($m['CorreoCuenta'])): ?>
+                                        <div style="color: var(--text-muted); font-size: .8rem; margin-top: 4px;"><?= htmlspecialchars($m['CorreoCuenta']) ?></div>
+                                    <?php endif; ?>
                                 <?php else: ?>
                                     <span class="ficha-estado" style="background: rgba(154,161,168,.15); color: var(--text-muted)">Sin cuenta</span>
                                 <?php endif; ?>

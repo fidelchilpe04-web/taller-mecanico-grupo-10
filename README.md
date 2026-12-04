@@ -159,10 +159,13 @@ acceso se verifica en el servidor, en `public/index.php`, no solo ocultando boto
 | Ver / crear / editar / pausar promociones del catálogo | ✅ | ✅ | ❌ |
 | Eliminar promociones | ✅ | ❌ | ❌ |
 | Cambiar su contraseña olvidada con código por correo | ✅ | ✅ | ✅ |
+| Cambiar su contraseña desde su cuenta (con la actual, sin salir de la sesión) | ✅ | ✅ | ✅ |
 
 Un Mecánico solo ve las órdenes que tiene asignadas (vía
 `OrdenTrabajoRepository::listarPorMecanico()`), gracias al vínculo opcional
-`Mecanicos.IdUsuario → Usuarios.IdUsuario`.
+`Mecanicos.IdUsuario → Usuarios.IdUsuario`. Al registrar un mecánico, el Admin elige
+«¿Tiene cuenta? Sí» y escribe el **correo** de la cuenta: el sistema comprueba que exista,
+que sea de rol Mecánico y que no esté vinculada a otro mecánico (nadie necesita ver IDs ni abrir la base de datos).
 
 ### Rol adicional: Cliente (registro público)
 
