@@ -23,6 +23,7 @@ $csrfToken = Csrf::token();
         <div class="card">
             <h2 class="titulo-seccion" style="margin-bottom:20px;">Iniciar sesión</h2>
 
+            <?php \App\Core\Auth::mostrarFlash(); ?>
             <?php if (!empty($error)): ?>
                 <div class="alert-error"><?= htmlspecialchars($error) ?></div>
             <?php endif; ?>
@@ -46,6 +47,9 @@ $csrfToken = Csrf::token();
             </form>
 
             <p style="text-align:center; margin-top:16px; font-size:.9rem;">
+                <a href="index.php?ruta=auth/olvide-password">¿Olvidaste tu contraseña?</a>
+            </p>
+            <p style="text-align:center; margin-top:8px; font-size:.9rem;">
                 ¿Eres cliente? <a href="index.php?ruta=auth/registrar-cliente">Regístrate aquí</a>
             </p>
         </div>

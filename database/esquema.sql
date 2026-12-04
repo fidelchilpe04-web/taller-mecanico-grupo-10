@@ -16,6 +16,7 @@ CREATE TABLE Usuarios (
     Correo    VARCHAR(100) NOT NULL UNIQUE,
     Password  VARCHAR(255) NOT NULL,           -- se guarda con password_hash()
     Rol       VARCHAR(20)  NOT NULL,           -- 'Admin' | 'Mecanico' | 'Recepcion' | 'Cliente'
+    CorreoVerificado TINYINT(1) NOT NULL DEFAULT 0,  -- 1 = confirmó su correo con el código de 6 dígitos
     CreatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -119,6 +120,75 @@ ALTER TABLE Vehiculos
     FOREIGN KEY (IdCliente) REFERENCES Clientes(IdCliente)
         ON DELETE SET NULL;
 
+-- -------------------------------------------------------
+-- 8. CÓDIGOS DE VERIFICACIÓN (confirmar correo / cambiar contraseña)
+--    El código NUNCA se guarda en claro: solo su hash (password_hash).
+--    Caduca a los 10 min y se bloquea tras 5 intentos fallidos.
+-- -------------------------------------------------------
+CREATE TABLE CodigosVerificacion (
+    IdCodigo   INT AUTO_INCREMENT PRIMARY KEY,
+    Correo     VARCHAR(100) NOT NULL,
+    Proposito  VARCHAR(30)  NOT NULL,          -- 'verificar_correo' | 'recuperar_password'
+    CodigoHash VARCHAR(255) NOT NULL,
+    ExpiraEn   DATETIME NOT NULL,
+    Intentos   TINYINT NOT NULL DEFAULT 0,
+    Usado      TINYINT(1) NOT NULL DEFAULT 0,
+    CreatedAt  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_codigos_correo (Correo, Proposito)
+);
+
+-- -------------------------------------------------------
+-- 9. PROMOCIONES (catálogo gestionado por Admin / Recepción)
+--    Cupos NULL = ilimitado. Solo se muestran las activas y vigentes hoy.
+-- -------------------------------------------------------
+CREATE TABLE Promociones (
+    IdPromocion   INT AUTO_INCREMENT PRIMARY KEY,
+    Titulo        VARCHAR(120) NOT NULL,
+    Descripcion   TEXT NULL,
+    Incluye       TEXT NULL,                    -- un ítem por línea
+    Icono         VARCHAR(16) NOT NULL DEFAULT '🔧',
+    PrecioRegular DECIMAL(10,2) NOT NULL,
+    PrecioPromo   DECIMAL(10,2) NOT NULL,
+    FechaInicio   DATE NOT NULL,
+    FechaFin      DATE NOT NULL,
+    Cupos         INT NULL,
+    Activa        TINYINT(1) NOT NULL DEFAULT 1,
+    IdCreador     INT NULL,
+    CreatedAt     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_promo_precio CHECK (PrecioPromo >= 0 AND PrecioPromo <= PrecioRegular),
+    CONSTRAINT chk_promo_fechas CHECK (FechaFin >= FechaInicio),
+    CONSTRAINT chk_promo_cupos  CHECK (Cupos IS NULL OR Cupos >= 0),
+    FOREIGN KEY (IdCreador) REFERENCES Usuarios(IdUsuario) ON DELETE SET NULL
+);
+
+-- -------------------------------------------------------
+-- 10. PEDIDOS y 11. DETALLE (compra SIMULADA: no se guarda ningún dato de tarjeta)
+--    El detalle guarda una copia del título y precio pagado, así el historial
+--    sobrevive aunque la promoción se edite o se elimine después.
+-- -------------------------------------------------------
+CREATE TABLE Pedidos (
+    IdPedido         INT AUTO_INCREMENT PRIMARY KEY,
+    IdCliente        INT NOT NULL,
+    Total            DECIMAL(10,2) NOT NULL,
+    MetodoPago       VARCHAR(40) NOT NULL,
+    Estado           VARCHAR(30) NOT NULL,      -- 'Pagado (simulado)' | 'Pendiente de pago'
+    CodigoReferencia VARCHAR(20) NOT NULL UNIQUE,
+    FechaPedido      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (IdCliente) REFERENCES Clientes(IdCliente) ON DELETE CASCADE
+);
+
+CREATE TABLE PedidoDetalles (
+    IdDetalle    INT AUTO_INCREMENT PRIMARY KEY,
+    IdPedido     INT NOT NULL,
+    IdPromocion  INT NULL,
+    TituloPromo  VARCHAR(120) NOT NULL,
+    PrecioPagado DECIMAL(10,2) NOT NULL,
+    IdOrden      INT NULL,                      -- la orden de trabajo que se genera al comprar
+    FOREIGN KEY (IdPedido)    REFERENCES Pedidos(IdPedido)             ON DELETE CASCADE,
+    FOREIGN KEY (IdPromocion) REFERENCES Promociones(IdPromocion)      ON DELETE SET NULL,
+    FOREIGN KEY (IdOrden)     REFERENCES OrdenesTrabajo(IdOrden)       ON DELETE SET NULL
+);
+
 -- =========================================================
 -- SEMILLA MÍNIMA: solo el usuario Admin
 -- =========================================================
@@ -135,5 +205,5 @@ ALTER TABLE Vehiculos
 -- PASO 2: pega el resultado exacto abajo debería quedar como el ejemplo (hash de 'admin123'):
 -- admin123 -> $2y$10$R7SHJ3.up23kbelOnekb2ugMydJrR/xC1m4/yfY7v8QbjqvAD4X0y
 
-INSERT INTO Usuarios (Nombre, Correo, Password, Rol) VALUES
-('Administrador', 'admin@taller.com', '$2y$10$XBjaejVDhZ3nGdUNH5A3bu/AjCwx2vZAcLzn3a7KlaOchmiKcyd6e', 'Admin');
+INSERT INTO Usuarios (Nombre, Correo, Password, Rol, CorreoVerificado) VALUES
+('Administrador', 'fidel.chilpe04@gmail.com', '$2y$10$wi7pNbrBEo/EO.r2ZuKkUekhj70zmL3u4ZAbKhmiljHWukK1t75ga', 'Admin', 1);

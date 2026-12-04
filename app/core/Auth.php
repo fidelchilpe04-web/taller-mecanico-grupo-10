@@ -93,6 +93,31 @@ class Auth
         session_destroy();
     }
 
+    /** Guarda un mensaje de una sola vez (se muestra en la siguiente pantalla). $tipo: 'ok' | 'error' | 'info'. */
+    public static function flash(string $tipo, string $mensaje): void
+    {
+        $_SESSION['flash'] = ['tipo' => $tipo, 'msg' => $mensaje];
+    }
+
+    /** Devuelve y borra el mensaje pendiente (o null). */
+    public static function tomarFlash(): ?array
+    {
+        $f = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+        return $f;
+    }
+
+    /** Imprime el mensaje pendiente (si hay) con las clases CSS del proyecto. */
+    public static function mostrarFlash(): void
+    {
+        $f = self::tomarFlash();
+        if (!$f) {
+            return;
+        }
+        $clase = ['ok' => 'alert-ok', 'info' => 'alert-info'][$f['tipo']] ?? 'alert-error';
+        echo '<div class="' . $clase . '">' . htmlspecialchars($f['msg']) . '</div>';
+    }
+
     /** Corta la ejecución y redirige al login si no hay sesión activa. */
     public static function requerirLogin(): void
     {

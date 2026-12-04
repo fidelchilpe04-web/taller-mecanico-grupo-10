@@ -12,6 +12,8 @@
 require_once __DIR__ . '/../app/core/Database.php';
 require_once __DIR__ . '/../app/core/Csrf.php';
 require_once __DIR__ . '/../app/core/Auth.php';
+require_once __DIR__ . '/../app/core/Config.php';
+require_once __DIR__ . '/../app/core/Mailer.php';
 require_once __DIR__ . '/../app/models/Vehiculo.php';
 require_once __DIR__ . '/../app/models/VehiculoRepository.php';
 require_once __DIR__ . '/../app/models/OrdenTrabajoRepository.php';
@@ -19,20 +21,35 @@ require_once __DIR__ . '/../app/models/MecanicoRepository.php';
 require_once __DIR__ . '/../app/models/RepuestoRepository.php';
 require_once __DIR__ . '/../app/models/UsuarioRepository.php';
 require_once __DIR__ . '/../app/models/ClienteRepository.php';
+require_once __DIR__ . '/../app/models/CodigoVerificacionRepository.php';
+require_once __DIR__ . '/../app/models/VerificacionService.php';
+require_once __DIR__ . '/../app/models/PromocionRepository.php';
+require_once __DIR__ . '/../app/models/PedidoRepository.php';
 require_once __DIR__ . '/../app/controllers/VehiculoController.php';
 require_once __DIR__ . '/../app/controllers/OrdenTrabajoController.php';
 require_once __DIR__ . '/../app/controllers/RepuestoController.php';
 require_once __DIR__ . '/../app/controllers/MecanicoController.php';
 require_once __DIR__ . '/../app/controllers/AuthController.php';
 require_once __DIR__ . '/../app/controllers/ClienteController.php';
+require_once __DIR__ . '/../app/controllers/VerificacionController.php';
+require_once __DIR__ . '/../app/controllers/PromocionController.php';
+require_once __DIR__ . '/../app/controllers/CatalogoController.php';
 
 use App\Core\Auth;
+use App\Core\Config;
 use App\Controllers\VehiculoController;
 use App\Controllers\OrdenTrabajoController;
 use App\Controllers\RepuestoController;
 use App\Controllers\MecanicoController;
 use App\Controllers\AuthController;
 use App\Controllers\ClienteController;
+use App\Controllers\VerificacionController;
+use App\Controllers\PromocionController;
+use App\Controllers\CatalogoController;
+
+// Zona horaria de la app: las fechas de promociones/órdenes usan date() de PHP.
+// En la nube el servidor suele estar en UTC; así "hoy" es el día de Ecuador.
+date_default_timezone_set(Config::get('APP_TIMEZONE', 'America/Guayaquil'));
 
 // Arranca la sesión y asegura el token CSRF de la request actual.
 // (rol Seguridad y API REST)
@@ -54,12 +71,23 @@ $rutas = [
     'auth/logout'             => [AuthController::class, 'logout'],
     'auth/registrar'          => [AuthController::class, 'registrar'],
     'auth/registrar-cliente'  => [AuthController::class, 'registrarCliente'],
+    'auth/verificar-correo'      => [VerificacionController::class, 'verificarCorreo'],
+    'auth/reenviar-codigo'       => [VerificacionController::class, 'reenviar'],
+    'auth/olvide-password'       => [VerificacionController::class, 'olvidePassword'],
+    'auth/restablecer-password'  => [VerificacionController::class, 'restablecerPassword'],
 
     'cliente/panel'            => [ClienteController::class, 'panel'],
     'cliente/vehiculos'        => [ClienteController::class, 'misVehiculos'],
     'cliente/vehiculos/crear'  => [ClienteController::class, 'agregarVehiculo'],
     'cliente/ordenes'          => [ClienteController::class, 'misOrdenes'],
     'cliente/ordenes/crear'    => [ClienteController::class, 'solicitarServicio'],
+    'cliente/catalogo'          => [CatalogoController::class, 'catalogo'],
+    'cliente/carrito'           => [CatalogoController::class, 'carrito'],
+    'cliente/carrito/agregar'   => [CatalogoController::class, 'agregar'],
+    'cliente/carrito/quitar'    => [CatalogoController::class, 'quitar'],
+    'cliente/checkout'          => [CatalogoController::class, 'checkout'],
+    'cliente/pedidos'           => [CatalogoController::class, 'pedidos'],
+    'cliente/pedido'            => [CatalogoController::class, 'pedido'],
     'clientes'                   => [ClienteController::class, 'listarAdmin'],
     'clientes/exportar'          => [ClienteController::class, 'exportarCsv'],
     'clientes/exportar-powerbi'  => [ClienteController::class, 'exportarPowerBi'],
@@ -82,6 +110,12 @@ $rutas = [
     'repuestos/crear'    => [RepuestoController::class, 'crear'],
     'repuestos/editar'   => [RepuestoController::class, 'editar'],
     'repuestos/eliminar' => [RepuestoController::class, 'eliminar'],
+
+    'promociones'          => [PromocionController::class, 'listar'],
+    'promociones/crear'    => [PromocionController::class, 'crear'],
+    'promociones/editar'   => [PromocionController::class, 'editar'],
+    'promociones/estado'   => [PromocionController::class, 'estado'],
+    'promociones/eliminar' => [PromocionController::class, 'eliminar'],
 
     'mecanicos'          => [MecanicoController::class, 'listar'],
     'mecanicos/crear'    => [MecanicoController::class, 'crear'],
@@ -106,7 +140,13 @@ if (!array_key_exists($ruta, $rutas)) {
 // 'auth/registrar-cliente' es pública: es el registro de autoservicio para
 // cualquier visitante (a diferencia de 'auth/registrar', que crea cuentas
 // de personal del taller y exige estar logueado como Admin).
-$rutasPublicas = ['auth/login', 'auth/registrar-cliente'];
+// Las 4 rutas de código (verificar correo / olvidé mi contraseña) son públicas a propósito:
+// quien las usa justamente todavía no puede iniciar sesión.
+$rutasPublicas = [
+    'auth/login', 'auth/registrar-cliente',
+    'auth/verificar-correo', 'auth/reenviar-codigo',
+    'auth/olvide-password', 'auth/restablecer-password',
+];
 
 $rutasSoloAdmin = [
     'auth/registrar',
@@ -121,11 +161,22 @@ $rutasSoloAdmin = [
 
     'clientes', 'clientes/exportar', 'clientes/exportar-powerbi',
     'ordenes/exportar-powerbi',
+
+    'promociones/eliminar',
 ];
 
 $rutasAdminYRecepcion = [
     'vehiculos/crear',
     'ordenes/crear',
+
+    // Catálogo de promociones: crear, editar y pausar/activar (eliminar es solo Admin).
+    'promociones', 'promociones/crear', 'promociones/editar', 'promociones/estado',
+];
+
+// Catálogo, carrito y compras: exclusivos del rol Cliente.
+$rutasSoloCliente = [
+    'cliente/catalogo', 'cliente/carrito', 'cliente/carrito/agregar', 'cliente/carrito/quitar',
+    'cliente/checkout', 'cliente/pedidos', 'cliente/pedido',
 ];
 
 if (!in_array($ruta, $rutasPublicas, true)) {
@@ -133,6 +184,8 @@ if (!in_array($ruta, $rutasPublicas, true)) {
         Auth::requerirRol(['Admin']);
     } elseif (in_array($ruta, $rutasAdminYRecepcion, true)) {
         Auth::requerirRol(['Admin', 'Recepcion']);
+    } elseif (in_array($ruta, $rutasSoloCliente, true)) {
+        Auth::requerirRol(['Cliente']);
     } else {
         Auth::requerirLogin();
     }
@@ -148,6 +201,8 @@ if ($usuarioActual && $usuarioActual['rol'] === 'Cliente') {
         'cliente/panel',
         'cliente/vehiculos', 'cliente/vehiculos/crear',
         'cliente/ordenes', 'cliente/ordenes/crear',
+        'cliente/catalogo', 'cliente/carrito', 'cliente/carrito/agregar', 'cliente/carrito/quitar',
+        'cliente/checkout', 'cliente/pedidos', 'cliente/pedido',
         'auth/logout',
     ];
     if (!in_array($ruta, $rutasPermitidasCliente, true)) {

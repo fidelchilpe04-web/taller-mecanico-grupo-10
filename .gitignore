@@ -7,3 +7,6 @@ config/.env
 Thumbs.db
 .vscode/
 .idea/
+
+# Correos simulados (MAIL_DRIVER=log): contienen códigos de verificación
+storage/*.log

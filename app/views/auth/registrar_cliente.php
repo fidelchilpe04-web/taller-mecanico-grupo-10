@@ -24,7 +24,7 @@ $csrfToken = Csrf::token();
         <div class="card">
             <h2 class="titulo-seccion" style="margin-bottom:20px;">Regístrate como cliente</h2>
             <p style="color:var(--text-muted); margin-top:-10px; margin-bottom:20px; font-size:.9rem;">
-                Crea tu cuenta para dejar tus datos de contacto con el taller.
+                Crea tu cuenta para dejar tus datos de contacto con el taller. Te enviaremos un código de 6 dígitos para confirmar tu correo.
             </p>
 
             <?php if (!empty($error)): ?>

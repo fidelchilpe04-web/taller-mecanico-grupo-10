@@ -19,7 +19,8 @@
 </div>
 
 <div class="card" style="display:flex; gap:12px; flex-wrap:wrap;">
-    <a href="index.php?ruta=cliente/vehiculos/crear" class="btn btn-primary">+ Registrar un vehículo</a>
+    <a href="index.php?ruta=cliente/catalogo" class="btn btn-primary">🏷️ Ver promociones</a>
+    <a href="index.php?ruta=cliente/vehiculos/crear" class="btn btn-secondary">+ Registrar un vehículo</a>
     <a href="index.php?ruta=cliente/ordenes/crear" class="btn btn-secondary">Solicitar un servicio</a>
 </div>
 

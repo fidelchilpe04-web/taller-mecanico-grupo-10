@@ -44,6 +44,13 @@ $usuarioActual = Auth::usuario();
                         📦 Repuestos
                     </a>
                 </li>
+                <?php if ($usuarioActual && in_array($usuarioActual['rol'], ['Admin', 'Recepcion'], true)): ?>
+                <li>
+                    <a href="index.php?ruta=promociones" class="nav-link <?= str_contains($r, 'promocion') ? 'active' : '' ?>">
+                        🏷️ Promociones
+                    </a>
+                </li>
+                <?php endif; ?>
                 <?php if ($usuarioActual && $usuarioActual['rol'] === 'Admin'): ?>
                 <li>
                     <a href="index.php?ruta=mecanicos" class="nav-link <?= str_contains($r, 'mecanico') ? 'active' : '' ?>">
@@ -77,3 +84,4 @@ $usuarioActual = Auth::usuario();
 
     <!-- Inicio del contenido principal -->
     <main class="main-content">
+<?php \App\Core\Auth::mostrarFlash(); ?>

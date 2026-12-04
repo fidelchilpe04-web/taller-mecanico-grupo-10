@@ -6,7 +6,9 @@ use App\Core\Auth;
 use App\Core\Csrf;
 use App\Core\Database;
 use App\Models\ClienteRepository;
+use App\Models\CodigoVerificacionRepository;
 use App\Models\UsuarioRepository;
+use App\Models\VerificacionService;
 
 /**
  * Controller de autenticación (login / logout / registro).
@@ -22,10 +24,12 @@ use App\Models\UsuarioRepository;
 class AuthController
 {
     private UsuarioRepository $usuarios;
+    private VerificacionService $verificacion;
 
     public function __construct()
     {
         $this->usuarios = new UsuarioRepository();
+        $this->verificacion = new VerificacionService();
     }
 
     public function login(): void
@@ -46,6 +50,18 @@ class AuthController
                 $usuario = $correo !== '' ? $this->usuarios->buscarPorCorreo($correo) : null;
 
                 if ($usuario && password_verify($clave, $usuario['Password'])) {
+                    // Contraseña correcta pero correo sin confirmar: no se abre sesión,
+                    // se manda a ingresar el código (y se envía uno nuevo si ya se puede).
+                    if (empty($usuario['CorreoVerificado'])) {
+                        $_SESSION['verif_correo'] = $usuario['Correo'];
+                        $envio = $this->verificacion->enviar($usuario['Correo'], CodigoVerificacionRepository::PROPOSITO_VERIFICAR);
+                        Auth::flash('info', 'Primero debes confirmar tu correo. ' . ($envio === VerificacionService::ENVIADO
+                            ? 'Te enviamos un código de 6 dígitos.'
+                            : 'Usa el último código que te enviamos o solicita uno nuevo.'));
+                        header('Location: index.php?ruta=auth/verificar-correo');
+                        exit;
+                    }
+
                     Auth::iniciarSesionUsuario($usuario);
                     header('Location: index.php?ruta=inicio');
                     exit;
@@ -93,7 +109,8 @@ class AuthController
                     $error = 'Ya existe un usuario registrado con ese correo.';
                 } else {
                     $hash = password_hash($clave, PASSWORD_DEFAULT);
-                    $this->usuarios->crear($nombre, $correo, $hash, $rol);
+                    // Cuenta de personal creada por el Admin: nace con el correo verificado.
+                    $this->usuarios->crear($nombre, $correo, $hash, $rol, true);
                     $ok = true;
                 }
             }
@@ -123,6 +140,7 @@ class AuthController
         }
 
         $error = null;
+        $existente = null;
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!empty($_POST['sitio_web'])) {
@@ -152,12 +170,18 @@ class AuthController
                     $error = 'Las contraseñas no coinciden.';
                 } elseif (!in_array($genero, $generosValidos, true)) {
                     $error = 'Valor de género inválido.';
-                } elseif ($this->usuarios->buscarPorCorreo($correo)) {
+                } elseif (($existente = $this->usuarios->buscarPorCorreo($correo)) && !$this->esClientePendiente($existente)) {
                     $error = 'Ya existe una cuenta registrada con ese correo.';
                 } else {
                     $db = Database::getConnection();
                     try {
                         $db->beginTransaction();
+
+                        // Un registro anterior con este correo que nunca se confirmó no puede
+                        // bloquear a su dueño real: se descarta y se crea de nuevo.
+                        if ($existente) {
+                            $this->usuarios->eliminar((int) $existente['IdUsuario']);
+                        }
 
                         $hash = password_hash($clave, PASSWORD_DEFAULT);
                         $idUsuario = $this->usuarios->crear($nombre, $correo, $hash, 'Cliente');
@@ -178,11 +202,16 @@ class AuthController
                     }
 
                     if ($error === null) {
-                        // Login automático tras registrarse, para que quede
-                        // demostrado que el flujo público funciona de punta a punta.
-                        $usuarioNuevo = $this->usuarios->buscarPorCorreo($correo);
-                        Auth::iniciarSesionUsuario($usuarioNuevo);
-                        header('Location: index.php?ruta=inicio');
+                        // La cuenta queda SIN verificar: no hay login hasta ingresar el código del correo.
+                        $_SESSION['verif_correo'] = $correo;
+                        $envio = $this->verificacion->enviar($correo, CodigoVerificacionRepository::PROPOSITO_VERIFICAR);
+                        Auth::flash(
+                            $envio === VerificacionService::ENVIADO ? 'info' : 'error',
+                            $envio === VerificacionService::ENVIADO
+                                ? 'Cuenta creada. Te enviamos un código de 6 dígitos para confirmar tu correo.'
+                                : 'Cuenta creada, pero no pudimos enviar el correo. Pulsa «Reenviar código» en unos minutos.'
+                        );
+                        header('Location: index.php?ruta=auth/verificar-correo');
                         exit;
                     }
                 }
@@ -190,6 +219,12 @@ class AuthController
         }
 
         $this->renderizar('auth/registrar_cliente', ['error' => $error]);
+    }
+
+    /** Cliente que se registró pero nunca confirmó su correo. */
+    private function esClientePendiente(array $usuario): bool
+    {
+        return $usuario['Rol'] === 'Cliente' && empty($usuario['CorreoVerificado']);
     }
 
     private function renderizar(string $vista, array $datos): void

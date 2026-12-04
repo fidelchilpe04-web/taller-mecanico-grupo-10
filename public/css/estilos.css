@@ -338,3 +338,76 @@ tr:hover td {
 .password-ojo:focus-visible {
   opacity: 1;
 }
+
+/* =========================================================
+   Alertas informativas / éxito
+   ========================================================= */
+.alert-ok, .alert-info {
+  padding: 15px;
+  border-radius: 4px;
+  margin-bottom: 25px;
+}
+.alert-ok   { background: rgba(62,207,142,.1); border-left: 4px solid var(--ok);   color: var(--ok); }
+.alert-info { background: rgba(79,163,247,.1); border-left: 4px solid var(--info); color: var(--info); }
+.est-vencida { background: rgba(239,83,80,.15); color: var(--danger); }
+
+/* Código de verificación de 6 dígitos */
+.input-codigo {
+  text-align: center;
+  font-size: 1.6rem;
+  letter-spacing: .5rem;
+  font-weight: 700;
+}
+.btn-link {
+  background: none;
+  border: none;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: .9rem;
+  text-decoration: underline;
+}
+.btn-link:hover { color: var(--accent-hover); }
+
+/* Dos campos en una fila (formulario de promociones) */
+.form-fila { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media(max-width:600px) { .form-fila { grid-template-columns: 1fr; } }
+
+/* =========================================================
+   Catálogo de promociones
+   ========================================================= */
+.promo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 20px;
+}
+.promo-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 22px;
+  box-shadow: 0 4px 6px rgba(0,0,0,.15);
+}
+.promo-card h3 { font-size: 1.05rem; }
+.promo-icono { font-size: 2rem; }
+.promo-dto {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  font-size: .85rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+.promo-desc { color: var(--text-muted); font-size: .9rem; }
+.promo-incluye { list-style: none; font-size: .9rem; }
+.promo-incluye li::before { content: "✔ "; color: var(--ok); }
+.promo-precio { margin-top: auto; display: flex; align-items: baseline; gap: 10px; }
+.precio-promo { font-size: 1.7rem; font-weight: 800; color: var(--ok); }
+.precio-regular { color: var(--text-muted); text-decoration: line-through; }
+.promo-meta { color: var(--text-muted); font-size: .8rem; }

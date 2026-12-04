@@ -53,14 +53,20 @@ proyecto/
 │   │   ├── RepuestoController.php
 │   │   ├── MecanicoController.php
 │   │   ├── AuthController.php
-│   │   └── ClienteController.php      ← panel del Cliente + export CSV para Admin
+│   │   ├── ClienteController.php      ← panel del Cliente + export CSV para Admin
+│   │   ├── CatalogoController.php     ← catálogo, carrito y compra simulada (Cliente)
+│   │   ├── PromocionController.php    ← CRUD de promociones (Admin / Recepción)
+│   │   └── VerificacionController.php ← verificar correo y cambiar contraseña con código
 │   ├── models/                ← entidades + clases Repository (todo el SQL vive aquí)
 │   │   ├── Vehiculo.php, VehiculoRepository.php
 │   │   ├── OrdenTrabajoRepository.php
 │   │   ├── RepuestoRepository.php
 │   │   ├── MecanicoRepository.php
 │   │   ├── UsuarioRepository.php
-│   │   └── ClienteRepository.php
+│   │   ├── ClienteRepository.php
+│   │   ├── PromocionRepository.php, PedidoRepository.php
+│   │   ├── CodigoVerificacionRepository.php
+│   │   └── VerificacionService.php   ← genera el código y lo envía por correo
 │   ├── views/                 ← plantillas de presentación (sin lógica de negocio ni SQL)
 │   │   ├── vehiculos/, ordenes/, repuestos/, mecanicos/, auth/, clientes/
 │   │   ├── errores/403.php    ← pantalla "No tienes acceso a esta área"
@@ -68,7 +74,9 @@ proyecto/
 │   └── core/
 │       ├── Database.php       ← conexión PDO única (singleton); lee config/.env o variables de entorno reales
 │       ├── Auth.php           ← sesión, login/logout, control de rol
-│       └── Csrf.php           ← generación y validación de token CSRF
+│       ├── Csrf.php           ← generación y validación de token CSRF
+│       ├── Config.php         ← lectura de config/.env y variables de entorno
+│       └── Mailer.php         ← envío de correo (log / SMTP / Brevo)
 ├── config/
 │   └── .env.example           ← plantilla de credenciales de BD (copiar como .env)
 ├── database/
@@ -94,12 +102,18 @@ proyecto/
 
 3. Importar la base de datos: abrir phpMyAdmin → pestaña "Importar" →
    seleccionar `database/esquema.sql`.
+   > **Si ya tenías la base creada** (versión anterior sin catálogo ni códigos por correo), NO reimportes el
+   > esquema: importa solo `database/migracion_001_correo_catalogo.sql` (una vez). Marca como verificadas las
+   > cuentas que ya existen.
    > Antes de importar, generar una contraseña real para el usuario Admin
    > (ver sección 5) y reemplazar el valor de ejemplo en el `INSERT` del script.
 
 4. Configurar la conexión: copiar `config/.env.example` como `config/.env`.
    Con la configuración por defecto de XAMPP (usuario `root`, sin contraseña),
    no hace falta cambiar nada.
+
+   > Por defecto `MAIL_DRIVER=log`: los códigos de verificación **no se envían**, se guardan en
+   > `storage/correos.log`. Para correos reales ver la sección 6.2.
 
 5. Abrir en el navegador: `http://localhost/proyecto/public/index.php`
    Debe redirigir automáticamente a la pantalla de inicio de sesión.
@@ -142,6 +156,9 @@ acceso se verifica en el servidor, en `public/index.php`, no solo ocultando boto
 | Ver todas las órdenes activas | ✅ | ✅ | ❌ (solo las suyas) |
 | Cambiar el estado de una orden | ✅ | ✅ | ✅ |
 | Ver clientes registrados y exportar CSV | ✅ | ❌ | ❌ |
+| Ver / crear / editar / pausar promociones del catálogo | ✅ | ✅ | ❌ |
+| Eliminar promociones | ✅ | ❌ | ❌ |
+| Cambiar su contraseña olvidada con código por correo | ✅ | ✅ | ✅ |
 
 Un Mecánico solo ve las órdenes que tiene asignadas (vía
 `OrdenTrabajoRepository::listarPorMecanico()`), gracias al vínculo opcional
@@ -169,6 +186,11 @@ personal del taller). Se diferencia de los otros tres en que:
 | Ver sus vehículos | `cliente/vehiculos` | Solo los que él mismo registró. |
 | Solicitar un servicio | `cliente/ordenes/crear` | Elige uno de SUS vehículos (nunca de otro cliente — verificado en el servidor) y describe el motivo. Crea una `OrdenTrabajo` con `Estado = 'Ingresado'`, sin mecánico ni costo (eso lo define el taller al atenderla). |
 | Ver sus solicitudes | `cliente/ordenes` | Estado, mecánico asignado y costo, cuando el taller los defina. |
+| Confirmar su correo | `auth/verificar-correo` | Tras registrarse recibe un código de 6 dígitos; hasta ingresarlo no puede iniciar sesión. |
+| Ver el catálogo de promociones | `cliente/catalogo` | Solo las promociones activas, vigentes hoy y con cupos. |
+| Usar el carrito | `cliente/carrito` | Agregar / quitar promociones (una unidad por promoción). El carrito guarda solo ids; los precios se leen siempre de la BD. |
+| Comprar (simulado) | `cliente/checkout` | Elige uno de SUS vehículos y un método de pago. **No se cobra nada ni se pide tarjeta.** Genera un pedido y una Orden de Trabajo por promoción, que el taller ve en «Órdenes Activas». |
+| Ver sus compras | `cliente/pedidos` | Historial y detalle de cada pedido, con el estado del servicio. |
 | Cerrar sesión | `auth/logout` | — |
 
 Todo lo demás del sistema (Vehículos/Órdenes de **otros**, Repuestos,
@@ -194,9 +216,62 @@ texto plano, ve una pantalla normal ("No tienes acceso a esta área",
 
 ---
 
+## 6.1 Catálogo de promociones, carrito y compra simulada
+
+**Administración (Admin y Recepción)** — menú lateral «🏷️ Promociones» (`index.php?ruta=promociones`).
+Cada promoción tiene título, descripción, lista «qué incluye» (un ítem por línea), ícono, precio regular y
+promocional, rango de fechas (por defecto «solo hoy»), cupos opcionales y un interruptor publicada/pausada.
+Recepción puede crear, editar y pausar (es quien arma las promos del día); **eliminar** es solo del Admin,
+como el resto de borrados del sistema. Al eliminar, el historial de compras se conserva porque cada pedido
+guarda una copia del título y el precio pagado.
+
+Ejemplo del enunciado: *«Promo del día: Revisión ABC de tu vehículo — incluye cambio de aceite y líquido
+de frenos»*. Hay una versión lista en `database/semilla_promocion_ejemplo.sql` (opcional).
+
+**Reglas del flujo de compra**
+
+- Una promoción es visible solo si está activa, hoy cae dentro de sus fechas y le quedan cupos.
+- Al confirmar, en **una transacción**: se re-validan las promociones contra la BD (con `SELECT ... FOR UPDATE`,
+  para que dos compras simultáneas no se lleven el mismo último cupo), se descuentan cupos, se crea el `Pedido`
+  y se abre una `OrdenTrabajo` por promoción en estado `Ingresado` para el vehículo elegido.
+- Método «Pago en el taller» deja el pedido como `Pendiente de pago`; los otros dos como `Pagado (simulado)`.
+- Un cliente solo puede comprar para sus propios vehículos y ver sus propios pedidos (verificado en el servidor).
+
+---
+
+## 6.2 Confirmación de correo y cambio de contraseña (código por correo)
+
+Mismo mecanismo para los 4 roles (`VerificacionController` + `CodigoVerificacionRepository`):
+
+| Flujo | Ruta | Qué pasa |
+|---|---|---|
+| Registro de Cliente | `auth/registrar-cliente` → `auth/verificar-correo` | La cuenta nace **sin verificar** y no abre sesión. Se envía un código de 6 dígitos; al ingresarlo queda verificada e inicia sesión. |
+| Login con correo sin verificar | `auth/login` | Si la contraseña es correcta pero el correo no está confirmado, se manda a ingresar el código (no se abre sesión). |
+| Olvidé mi contraseña | `auth/olvide-password` → `auth/restablecer-password` | Se pide el correo, llega un código y, con el código, se elige una contraseña **nueva** (la actual no se puede «recuperar»: está hasheada). |
+| Reenviar código | `auth/reenviar-codigo` | Para ambos flujos. |
+
+Medidas de seguridad: el código se guarda **hasheado** (nunca en claro); vence a los **10 minutos**; se bloquea tras
+**5 intentos** fallidos; solo el último código emitido sirve; máximo **1 envío por minuto y 5 por hora** por correo;
+la pantalla de «olvidé mi contraseña» responde igual exista o no el correo (no revela qué correos están registrados);
+al cambiar la contraseña con éxito el correo también queda verificado. Las cuentas de personal que crea el Admin
+nacen verificadas (el Admin escribió el correo); aun así pueden cambiar su contraseña con código. Un registro de Cliente
+que nunca se confirmó no bloquea el correo: su dueño real puede volver a registrarse.
+
+**Configuración del correo** (`config/.env`, ver `config/.env.example`):
+
+| `MAIL_DRIVER` | Uso |
+|---|---|
+| `log` (por defecto) | No envía nada: escribe el correo en `storage/correos.log`. Para desarrollo en XAMPP — el código se copia de ahí. |
+| `smtp` | SMTP real (`MAIL_HOST`, `MAIL_PORT`, `MAIL_SECURE`, `MAIL_USER`, `MAIL_PASS`, `MAIL_FROM`). Con Gmail hay que usar una «contraseña de aplicación». |
+| `brevo` | API HTTPS de [Brevo](https://www.brevo.com) (`BREVO_API_KEY`, `MAIL_FROM` = remitente verificado). **Es el modo para Railway**: sus planes Free/Trial/Hobby bloquean el SMTP saliente (solo Pro lo permite). |
+
+El envío SMTP está implementado en `app/core/Mailer.php` sin dependencias (no hace falta Composer).
+
+---
+
 ## 7. Base de datos
 
-7 tablas relacionadas (script completo en `database/esquema.sql`):
+11 tablas relacionadas (script completo en `database/esquema.sql`):
 
 - **Usuarios** — cuentas de acceso (correo, contraseña con `password_hash`, rol: Admin/Mecanico/Recepcion/Cliente).
 - **Mecanicos** — personal del taller; `IdUsuario` (opcional) vincula un mecánico a su cuenta de login.
@@ -205,6 +280,11 @@ texto plano, ve una pantalla normal ("No tienes acceso a esta área",
 - **OrdenesTrabajo** — entidad central: `FOREIGN KEY` hacia `Vehiculos` (`ON DELETE RESTRICT`) y `Mecanicos` (`ON DELETE SET NULL`).
 - **DetallesRepuestosOrden** — repuestos usados en cada orden; `FOREIGN KEY` hacia `OrdenesTrabajo` (`ON DELETE CASCADE`) y `Repuestos` (`ON DELETE RESTRICT`).
 - **Clientes** — perfil del registro público (teléfono, fecha de nacimiento, ciudad, género); `FOREIGN KEY IdUsuario → Usuarios` (`ON DELETE CASCADE`).
+- **CodigosVerificacion** — códigos de 6 dígitos hasheados, con vencimiento, intentos y estado (confirmar correo / cambiar contraseña).
+- **Promociones** — catálogo: precios, fechas, cupos, activa/pausada, quién la creó.
+- **Pedidos** y **PedidoDetalles** — compra simulada; el detalle guarda copia del título y precio y enlaza con la `OrdenTrabajo` generada (`ON DELETE SET NULL`).
+
+`Usuarios` suma la columna `CorreoVerificado`.
 
 **JOIN principal** (pantalla de "Órdenes Activas"): une `OrdenesTrabajo` con
 `Vehiculos` y `Mecanicos` para mostrar placa, marca y mecánico asignado en
@@ -310,6 +390,9 @@ de extensiones de PHP.
    `PMA_HOST`/`PMA_PORT`), o desde el servidor/usuario/contraseña del
    servicio MySQL en un cliente de BD. Generar antes un hash de
    contraseña real para el Admin (no dejar `admin123`).
+   **Correo en Railway:** agregar también `MAIL_DRIVER=brevo`, `BREVO_API_KEY`, `MAIL_FROM` y `MAIL_FROM_NAME`
+   (sección 6.2). No uses `smtp` en planes Free/Trial/Hobby: Railway bloquea el SMTP saliente.
+   Si la base de Railway ya existía, ejecutar `database/migracion_001_correo_catalogo.sql` una vez.
 6. En el servicio de la app → *Settings* → *Networking* → *Generate
    Domain* → obtiene la URL pública (ej.
    `tuproyecto-production.up.railway.app`), lista para compartir.
@@ -320,4 +403,7 @@ de extensiones de PHP.
 
 - Rate limiting o bloqueo tras múltiples intentos fallidos de login/registro: no implementado (solo el honeypot básico en el registro de Clientes).
 - Log de auditoría de accesos: no implementado.
-- El registro público de Clientes no envía correo de verificación; cualquier correo con formato válido es aceptado.
+- Los límites de la verificación por correo son por correo+propósito (1/min, 5/h, 5 intentos por código); no hay límite por IP.
+- La compra es una **simulación**: no se integra ninguna pasarela de pago ni se almacenan datos de tarjeta.
+- El carrito vive en la sesión: se pierde al cerrar sesión.
+- Cambiar la contraseña no cierra las sesiones que ya estuvieran abiertas en otros dispositivos.

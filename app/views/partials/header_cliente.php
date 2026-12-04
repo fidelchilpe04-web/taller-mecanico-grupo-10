@@ -25,18 +25,22 @@ $usuarioActual = Auth::usuario();
         .cliente-topnav .logo { font-weight:700; margin-right:auto; }
         .cliente-topnav a { color: var(--text-muted); }
         .cliente-topnav a.active { color: var(--accent, #3ecf8e); font-weight:600; }
-        .cliente-contenido { max-width: 720px; margin: 24px auto; padding: 0 20px; }
+        .cliente-contenido { max-width: 960px; margin: 24px auto; padding: 0 20px; }
     </style>
 </head>
 <body style="display:block;">
     <div class="cliente-topnav">
         <span class="logo">⚙️ Taller Mecánico</span>
         <a href="index.php?ruta=cliente/panel" class="<?= $r === 'cliente/panel' ? 'active' : '' ?>">Mi panel</a>
+        <a href="index.php?ruta=cliente/catalogo" class="<?= $r === 'cliente/catalogo' ? 'active' : '' ?>">🏷️ Catálogo</a>
+        <a href="index.php?ruta=cliente/carrito" class="<?= str_starts_with($r, 'cliente/carrito') || $r === 'cliente/checkout' ? 'active' : '' ?>">🛒 Carrito<?php $nCarrito = count($_SESSION['carrito'] ?? []); echo $nCarrito > 0 ? ' (' . $nCarrito . ')' : ''; ?></a>
         <a href="index.php?ruta=cliente/vehiculos" class="<?= str_starts_with($r, 'cliente/vehiculos') ? 'active' : '' ?>">Mis vehículos</a>
         <a href="index.php?ruta=cliente/ordenes" class="<?= str_starts_with($r, 'cliente/ordenes') ? 'active' : '' ?>">Mis solicitudes</a>
+        <a href="index.php?ruta=cliente/pedidos" class="<?= str_starts_with($r, 'cliente/pedido') ? 'active' : '' ?>">Mis compras</a>
         <span style="color:var(--text-muted); font-size:.85rem;">
             <?= htmlspecialchars($usuarioActual['nombre'] ?? '') ?>
         </span>
         <a href="index.php?ruta=auth/logout" class="btn btn-secondary" style="padding:6px 12px;">Cerrar sesión</a>
     </div>
     <div class="cliente-contenido">
+    <?php Auth::mostrarFlash(); ?>
