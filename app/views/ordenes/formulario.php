@@ -52,6 +52,7 @@ $csrfToken = (session_status() === PHP_SESSION_ACTIVE && isset($_SESSION['csrf_t
             <label class="form-label">Mecánico Responsable</label>
             <?php
             $mecanicoSeleccionado = ($esEditar && !empty($orden['IdMecanico'])) ? (int) $orden['IdMecanico'] : 0;
+            $selectorCompacto = true; // una fila por mecánico: el formulario no se estira con más mecánicos
             include __DIR__ . '/../partials/selector_mecanico.php';
             ?>
         </div>
