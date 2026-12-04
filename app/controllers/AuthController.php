@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Core\Auth;
 use App\Core\Csrf;
 use App\Core\Database;
+use App\Core\Mantenimiento;
 use App\Models\ClienteRepository;
 use App\Models\CodigoVerificacionRepository;
 use App\Models\UsuarioRepository;
@@ -50,6 +51,11 @@ class AuthController
                 $usuario = $correo !== '' ? $this->usuarios->buscarPorCorreo($correo) : null;
 
                 if ($usuario && password_verify($clave, $usuario['Password'])) {
+                    // Sitio en mantenimiento: solo el Admin abre sesión.
+                    if (Mantenimiento::activo() && $usuario['Rol'] !== 'Admin') {
+                        Mantenimiento::mostrar();
+                    }
+
                     // Contraseña correcta pero correo sin confirmar: no se abre sesión,
                     // se manda a ingresar el código (y se envía uno nuevo si ya se puede).
                     if (empty($usuario['CorreoVerificado'])) {

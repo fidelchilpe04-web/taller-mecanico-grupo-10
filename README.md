@@ -272,6 +272,25 @@ El envío SMTP está implementado en `app/core/Mailer.php` sin dependencias (no 
 
 ---
 
+## 6.3 Modo mantenimiento
+
+Para cerrar el sitio al público mientras se agregan y prueban funciones nuevas: variable de entorno
+`MAINTENANCE_MODE=true` (Railway → servicio de la app → *Variables*; en XAMPP, `config/.env`). Opcional:
+`MAINTENANCE_MESSAGE` con el texto que verán los usuarios. Para reabrir: `false` o borrar la variable.
+
+- **Solo el Admin** puede iniciar sesión y usar el sistema. Cliente, Recepción y Mecánico (incluso con la sesión
+  ya abierta) ven la pantalla «Sitio en mantenimiento» (HTTP 503), y la API REST también responde 503.
+- **Bloquea todo por defecto:** la compuerta (`Mantenimiento::bloqueaA()` en `public/index.php`) cierra cualquier
+  ruta que no esté en `Mantenimiento::RUTAS_ABIERTAS` (login, logout y cambio de contraseña con código). Por eso
+  el catálogo público / pantalla de inicio y cualquier ruta nueva quedan protegidos automáticamente. Solo si una
+  ruta nueva debe seguir abierta durante un mantenimiento hay que agregarla a esa lista.
+- El Admin ve un aviso fijo «Modo mantenimiento activo» en el panel. En un layout nuevo (p. ej. el catálogo
+  público) se muestra con `<?php \App\Core\Mantenimiento::mostrarAvisoAdmin(); ?>`.
+- Se usa una variable de entorno (y no la BD) a propósito: sobrevive a los despliegues y funciona aunque la
+  base esté en plena migración. En Railway, cambiar una variable redespliega la app (~1 minuto).
+
+---
+
 ## 7. Base de datos
 
 11 tablas relacionadas (script completo en `database/esquema.sql`):

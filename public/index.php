@@ -14,6 +14,7 @@ require_once __DIR__ . '/../app/core/Csrf.php';
 require_once __DIR__ . '/../app/core/Auth.php';
 require_once __DIR__ . '/../app/core/Config.php';
 require_once __DIR__ . '/../app/core/Mailer.php';
+require_once __DIR__ . '/../app/core/Mantenimiento.php';
 require_once __DIR__ . '/../app/models/Vehiculo.php';
 require_once __DIR__ . '/../app/models/VehiculoRepository.php';
 require_once __DIR__ . '/../app/models/OrdenTrabajoRepository.php';
@@ -37,6 +38,7 @@ require_once __DIR__ . '/../app/controllers/CatalogoController.php';
 
 use App\Core\Auth;
 use App\Core\Config;
+use App\Core\Mantenimiento;
 use App\Controllers\VehiculoController;
 use App\Controllers\OrdenTrabajoController;
 use App\Controllers\RepuestoController;
@@ -128,6 +130,14 @@ if (!array_key_exists($ruta, $rutas)) {
     http_response_code(404);
     echo 'Página no encontrada: ' . htmlspecialchars($ruta);
     exit;
+}
+
+// Modo mantenimiento (MAINTENANCE_MODE=true): solo el Admin pasa. Va ANTES del control de
+// acceso y es "bloquear todo por defecto": cualquier ruta que no esté en
+// Mantenimiento::RUTAS_ABIERTAS queda cerrada para el público, así que las rutas nuevas
+// (catálogo público, pantalla de inicio, etc.) quedan protegidas sin tocar nada aquí.
+if (Mantenimiento::bloqueaA($ruta)) {
+    Mantenimiento::mostrar();
 }
 
 // Control de acceso (rol Seguridad y API REST):

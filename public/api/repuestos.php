@@ -22,10 +22,13 @@
 require_once __DIR__ . '/../../app/core/Database.php';
 require_once __DIR__ . '/../../app/core/Auth.php';
 require_once __DIR__ . '/../../app/core/Csrf.php';
+require_once __DIR__ . '/../../app/core/Config.php';
+require_once __DIR__ . '/../../app/core/Mantenimiento.php';
 require_once __DIR__ . '/../../app/models/RepuestoRepository.php';
 
 use App\Core\Auth;
 use App\Core\Csrf;
+use App\Core\Mantenimiento;
 use App\Models\RepuestoRepository;
 
 Auth::iniciar();
@@ -41,6 +44,11 @@ function responder(int $codigo, array $cuerpo): never
 // 1) Autenticación: sin sesión, no hay acceso a la API.
 if (!Auth::estaAutenticado()) {
     responder(401, ['error' => 'No autenticado. Inicie sesión para usar la API.']);
+}
+
+// 1b) Modo mantenimiento: la API tampoco responde a nadie que no sea Admin.
+if (Mantenimiento::activo() && !Mantenimiento::esAdmin()) {
+    responder(503, ['error' => 'Sitio en mantenimiento. Intente más tarde.']);
 }
 
 // 2) CSRF: obligatorio para cualquier verbo que modifique datos.

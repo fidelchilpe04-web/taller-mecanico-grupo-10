@@ -24,6 +24,11 @@ $csrfToken = Csrf::token();
             <h2 class="titulo-seccion" style="margin-bottom:20px;">Iniciar sesión</h2>
 
             <?php \App\Core\Auth::mostrarFlash(); ?>
+            <?php if (\App\Core\Mantenimiento::activo()): ?>
+                <div class="alert-info" style="font-size:.9rem;">
+                    🚧 Sitio en mantenimiento: por ahora solo pueden entrar los administradores.
+                </div>
+            <?php endif; ?>
             <?php if (!empty($error)): ?>
                 <div class="alert-error"><?= htmlspecialchars($error) ?></div>
             <?php endif; ?>

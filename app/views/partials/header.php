@@ -85,4 +85,5 @@ $usuarioActual = Auth::usuario();
 
     <!-- Inicio del contenido principal -->
     <main class="main-content">
+<?php \App\Core\Mantenimiento::mostrarAvisoAdmin(); ?>
 <?php \App\Core\Auth::mostrarFlash(); ?>
