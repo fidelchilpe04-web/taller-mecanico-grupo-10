@@ -108,12 +108,15 @@ $esAdmin = $rolActual === 'Admin';
                             <?php if ($puedeCrear): ?>
                             <td>
                                 <div style="display: flex; gap: 8px; flex-wrap: wrap">
-                                    <!-- Asignar / reasignar mecánico (Admin y Recepción). Solo cambia el mecánico. -->
+                                    <?php if (!$esAdmin): ?>
+                                    <!-- Recepción: asignar / reasignar mecánico. Solo cambia el mecánico.
+                                         El Admin no lo necesita: ya lo hace desde "Editar". -->
                                     <a href="index.php?ruta=ordenes/asignar&id=<?= (int) $o['IdOrden'] ?>"
                                        class="btn btn-secondary"
                                        style="padding: 6px 12px; font-size: .8rem">
                                         <?= empty($o['NombreMecanico']) ? 'Asignar mecánico' : 'Reasignar' ?>
                                     </a>
+                                    <?php endif; ?>
 
                                     <?php if ($esAdmin): ?>
                                     <!-- Botón Editar (GET) -->
