@@ -13,6 +13,7 @@ $csrfToken = Csrf::token();
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($tituloPagina) ?> — Taller Mecánico</title>
     <link rel="stylesheet" href="css/estilos.css">
+    <link rel="icon" type="image/png" href="img/favicon.png">
     <style>
         body { align-items: center; justify-content: center; padding: 20px; }
         .auth-wrap { width: 100%; max-width: 420px; }

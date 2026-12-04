@@ -17,6 +17,7 @@ $usuarioActual = Auth::usuario();
     <meta name="csrf-token" content="<?= htmlspecialchars(Csrf::token()) ?>">
     <title>Mi cuenta — Taller Mecánico</title>
     <link rel="stylesheet" href="css/estilos.css">
+    <link rel="icon" type="image/png" href="img/favicon.png">
     <style>
         .cliente-topnav {
             display:flex; align-items:center; gap:18px; flex-wrap:wrap;

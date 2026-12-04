@@ -21,6 +21,7 @@ $usuarioActual = Auth::usuario();
     $versionCss = file_exists($rutaCss) ? filemtime($rutaCss) : time();
     ?>
     <link rel="stylesheet" href="css/estilos.css?v=<?= $versionCss ?>">
+    <link rel="icon" type="image/png" href="img/favicon.png">
 </head>
 <body>
 

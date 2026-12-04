@@ -10,6 +10,7 @@ $csrfToken = Csrf::token();
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Regístrate — Taller Mecánico</title>
     <link rel="stylesheet" href="css/estilos.css">
+    <link rel="icon" type="image/png" href="img/favicon.png">
     <style>
         body { align-items: center; justify-content: center; padding: 20px; }
         .registro-wrap { width: 100%; max-width: 480px; }
