@@ -39,7 +39,10 @@ class OrdenTrabajoRepository
     {
         $sql = 'SELECT o.IdOrden, o.FechaIngreso, o.DescripcionFalla, o.CostoEstimado, o.Estado,
                        v.Placa, v.Marca, v.Modelo,
-                       m.Nombre AS NombreMecanico
+                       m.Nombre AS NombreMecanico,
+                       (SELECT COALESCE(SUM(d.Cantidad * d.PrecioAplicado), 0)
+                          FROM DetallesRepuestosOrden d WHERE d.IdOrden = o.IdOrden) AS TotalRepuestos,
+                       (SELECT pd.Concepto FROM PedidoDetalles pd WHERE pd.IdOrden = o.IdOrden LIMIT 1) AS ConceptoPago
                 FROM OrdenesTrabajo o
                 INNER JOIN Vehiculos v ON o.IdVehiculo = v.IdVehiculo
                 LEFT JOIN Mecanicos m ON o.IdMecanico = m.IdMecanico
@@ -110,6 +113,21 @@ class OrdenTrabajoRepository
              WHERE o.IdOrden = :id'
         );
         $stmt->execute([':id' => $id]);
+        $row = $stmt->fetch();
+        return $row ?: null;
+    }
+
+    /** Una orden, solo si el vehículo es de ese cliente (evita ver órdenes ajenas cambiando el id). */
+    public function buscarDeCliente(int $idOrden, int $idCliente): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT o.*, v.Placa, v.Marca, v.Modelo, m.Nombre AS NombreMecanico
+             FROM OrdenesTrabajo o
+             INNER JOIN Vehiculos v ON o.IdVehiculo = v.IdVehiculo
+             LEFT JOIN Mecanicos m ON o.IdMecanico = m.IdMecanico
+             WHERE o.IdOrden = :o AND v.IdCliente = :c'
+        );
+        $stmt->execute([':o' => $idOrden, ':c' => $idCliente]);
         $row = $stmt->fetch();
         return $row ?: null;
     }

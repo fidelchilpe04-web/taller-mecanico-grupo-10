@@ -5,53 +5,11 @@
     <a href="index.php?ruta=cliente/carrito" class="btn btn-secondary">🛒 Ver carrito</a>
 </div>
 
-<?php if (empty($promociones)): ?>
-    <div class="card">
-        <p style="color:var(--text-muted);">Por ahora no hay promociones vigentes. ¡Vuelve pronto!</p>
-    </div>
-<?php else: ?>
-<div class="promo-grid">
-    <?php foreach ($promociones as $p): ?>
-        <?php
-        $regular = (float) $p['PrecioRegular'];
-        $promo   = (float) $p['PrecioPromo'];
-        $dto     = $regular > 0 ? (int) round((1 - $promo / $regular) * 100) : 0;
-        $incluye = array_filter(array_map('trim', preg_split('/\R/', (string) $p['Incluye'])));
-        $yaEsta  = in_array((int) $p['IdPromocion'], $enCarrito, true);
-        $cupos   = $p['Cupos'] === null ? null : (int) $p['Cupos'];
-        ?>
-        <div class="promo-card">
-            <?php if ($dto > 0): ?><span class="promo-dto">−<?= $dto ?>%</span><?php endif; ?>
-            <div class="promo-icono"><?= htmlspecialchars($p['Icono']) ?></div>
-            <h3><?= htmlspecialchars($p['Titulo']) ?></h3>
-            <?php if (!empty($p['Descripcion'])): ?>
-                <p class="promo-desc"><?= nl2br(htmlspecialchars($p['Descripcion'])) ?></p>
-            <?php endif; ?>
-            <?php if ($incluye): ?>
-                <ul class="promo-incluye">
-                    <?php foreach ($incluye as $linea): ?><li><?= htmlspecialchars($linea) ?></li><?php endforeach; ?>
-                </ul>
-            <?php endif; ?>
-            <div class="promo-precio">
-                <span class="precio-promo">$<?= number_format($promo, 2) ?></span>
-                <?php if ($regular > $promo): ?><span class="precio-regular">$<?= number_format($regular, 2) ?></span><?php endif; ?>
-            </div>
-            <div class="promo-meta">
-                Válida hasta el <?= htmlspecialchars(date('d/m/Y', strtotime($p['FechaFin']))) ?>
-                <?php if ($cupos !== null): ?> · Quedan <?= $cupos ?> cupo(s)<?php endif; ?>
-            </div>
-            <?php if ($yaEsta): ?>
-                <a href="index.php?ruta=cliente/carrito" class="btn btn-secondary" style="width:100%; text-align:center;">✔ En tu carrito</a>
-            <?php else: ?>
-                <form method="POST" action="index.php?ruta=cliente/carrito/agregar">
-                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
-                    <input type="hidden" name="id" value="<?= (int) $p['IdPromocion'] ?>">
-                    <button type="submit" class="btn btn-primary" style="width:100%;">Agregar al carrito</button>
-                </form>
-            <?php endif; ?>
-        </div>
-    <?php endforeach; ?>
-</div>
-<?php endif; ?>
+<?php
+$rutaBase = 'cliente/catalogo';
+$publico = false;
+include __DIR__ . '/../partials/promo_tabs.php';
+include __DIR__ . '/../partials/promo_grid.php';
+?>
 
 <?php include __DIR__ . '/../partials/footer_cliente.php'; ?>

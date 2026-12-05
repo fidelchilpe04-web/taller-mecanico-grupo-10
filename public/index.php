@@ -26,6 +26,7 @@ require_once __DIR__ . '/../app/models/CodigoVerificacionRepository.php';
 require_once __DIR__ . '/../app/models/VerificacionService.php';
 require_once __DIR__ . '/../app/models/PromocionRepository.php';
 require_once __DIR__ . '/../app/models/PedidoRepository.php';
+require_once __DIR__ . '/../app/models/OrdenRepuestoRepository.php';
 require_once __DIR__ . '/../app/controllers/VehiculoController.php';
 require_once __DIR__ . '/../app/controllers/OrdenTrabajoController.php';
 require_once __DIR__ . '/../app/controllers/RepuestoController.php';
@@ -35,6 +36,9 @@ require_once __DIR__ . '/../app/controllers/ClienteController.php';
 require_once __DIR__ . '/../app/controllers/VerificacionController.php';
 require_once __DIR__ . '/../app/controllers/PromocionController.php';
 require_once __DIR__ . '/../app/controllers/CatalogoController.php';
+require_once __DIR__ . '/../app/controllers/CuentaController.php';
+require_once __DIR__ . '/../app/controllers/OrdenRepuestoController.php';
+require_once __DIR__ . '/../app/controllers/OrdenClienteController.php';
 
 use App\Core\Auth;
 use App\Core\Config;
@@ -48,6 +52,9 @@ use App\Controllers\ClienteController;
 use App\Controllers\VerificacionController;
 use App\Controllers\PromocionController;
 use App\Controllers\CatalogoController;
+use App\Controllers\CuentaController;
+use App\Controllers\OrdenRepuestoController;
+use App\Controllers\OrdenClienteController;
 
 // Zona horaria de la app: las fechas de promociones/órdenes usan date() de PHP.
 // En la nube el servidor suele estar en UTC; así "hoy" es el día de Ecuador.
@@ -59,6 +66,11 @@ Auth::iniciar();
 
 // Ruta solicitada, ej: index.php?ruta=vehiculos/crear
 $ruta = $_GET['ruta'] ?? 'inicio';
+
+// Quien entra al sitio sin sesión ve primero el catálogo público de promociones (no el login).
+if ($ruta === 'inicio' && !Auth::estaAutenticado()) {
+    $ruta = 'tienda';
+}
 
 // Un Cliente no tiene "ordenes activas" que ver: su "inicio" es su propio panel.
 $usuarioPrevio = Auth::usuario();
@@ -74,6 +86,10 @@ $rutas = [
     'auth/registrar'          => [AuthController::class, 'registrar'],
     'auth/registrar-cliente'  => [AuthController::class, 'registrarCliente'],
     'auth/cambiar-password'   => [AuthController::class, 'cambiarPassword'],
+    'cuenta/correo'             => [CuentaController::class, 'cambiarCorreo'],
+    'cuenta/correo/confirmar'   => [CuentaController::class, 'confirmarCorreoNuevo'],
+    'cuenta/verificar-correo'   => [CuentaController::class, 'verificarMiCorreo'],
+    'tienda'                    => [CatalogoController::class, 'publico'], // inicio público: catálogo de promociones
     'auth/verificar-correo'      => [VerificacionController::class, 'verificarCorreo'],
     'auth/reenviar-codigo'       => [VerificacionController::class, 'reenviar'],
     'auth/olvide-password'       => [VerificacionController::class, 'olvidePassword'],
@@ -91,6 +107,8 @@ $rutas = [
     'cliente/checkout'          => [CatalogoController::class, 'checkout'],
     'cliente/pedidos'           => [CatalogoController::class, 'pedidos'],
     'cliente/pedido'            => [CatalogoController::class, 'pedido'],
+    'cliente/orden'             => [OrdenClienteController::class, 'detalle'], // costos de una solicitud
+    'cliente/orden/pagar'       => [OrdenClienteController::class, 'pagar'],   // pago simulado fuera de promociones
     'clientes'                   => [ClienteController::class, 'listarAdmin'],
     'clientes/exportar'          => [ClienteController::class, 'exportarCsv'],
     'clientes/exportar-powerbi'  => [ClienteController::class, 'exportarPowerBi'],
@@ -108,7 +126,10 @@ $rutas = [
     'ordenes/editar'    => [OrdenTrabajoController::class, 'editar'],
     'ordenes/eliminar'  => [OrdenTrabajoController::class, 'eliminar'],
     'ordenes/estado'    => [OrdenTrabajoController::class, 'cambiarEstado'],
-    'ordenes/asignar'   => [OrdenTrabajoController::class, 'asignar'],
+    'ordenes/asignar'   => [OrdenTrabajoController::class, 'asignar'], // Admin y Recepción: solo asigna mecánico
+    'ordenes/repuestos'         => [OrdenRepuestoController::class, 'ver'],     // Admin/Recepción editan; Mecánico solo ve
+    'ordenes/repuestos/agregar' => [OrdenRepuestoController::class, 'agregar'], // descuenta stock
+    'ordenes/repuestos/quitar'  => [OrdenRepuestoController::class, 'quitar'],  // devuelve stock
 
     'repuestos'          => [RepuestoController::class, 'listar'],
     'repuestos/crear'    => [RepuestoController::class, 'crear'],
@@ -155,7 +176,7 @@ if (Mantenimiento::bloqueaA($ruta)) {
 // Las 4 rutas de código (verificar correo / olvidé mi contraseña) son públicas a propósito:
 // quien las usa justamente todavía no puede iniciar sesión.
 $rutasPublicas = [
-    'auth/login', 'auth/registrar-cliente',
+    'tienda', 'auth/login', 'auth/registrar-cliente',
     'auth/verificar-correo', 'auth/reenviar-codigo',
     'auth/olvide-password', 'auth/restablecer-password',
 ];
@@ -181,6 +202,7 @@ $rutasAdminYRecepcion = [
     'vehiculos/crear',
     'ordenes/crear',
     'ordenes/asignar',
+    'ordenes/repuestos/agregar', 'ordenes/repuestos/quitar',
 
     // Catálogo de promociones: crear, editar y pausar/activar (eliminar es solo Admin).
     'promociones', 'promociones/crear', 'promociones/editar', 'promociones/estado',
@@ -190,6 +212,7 @@ $rutasAdminYRecepcion = [
 $rutasSoloCliente = [
     'cliente/catalogo', 'cliente/carrito', 'cliente/carrito/agregar', 'cliente/carrito/quitar',
     'cliente/checkout', 'cliente/pedidos', 'cliente/pedido',
+    'cliente/orden', 'cliente/orden/pagar',
 ];
 
 if (!in_array($ruta, $rutasPublicas, true)) {
@@ -216,7 +239,9 @@ if ($usuarioActual && $usuarioActual['rol'] === 'Cliente') {
         'cliente/ordenes', 'cliente/ordenes/crear',
         'cliente/catalogo', 'cliente/carrito', 'cliente/carrito/agregar', 'cliente/carrito/quitar',
         'cliente/checkout', 'cliente/pedidos', 'cliente/pedido',
-        'auth/logout', 'auth/cambiar-password',
+        'cliente/orden', 'cliente/orden/pagar',
+        'tienda', 'auth/logout', 'auth/cambiar-password',
+        'cuenta/correo', 'cuenta/correo/confirmar', 'cuenta/verificar-correo',
     ];
     if (!in_array($ruta, $rutasPermitidasCliente, true)) {
         Auth::denegarAcceso();

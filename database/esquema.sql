@@ -183,7 +183,9 @@ CREATE TABLE PedidoDetalles (
     IdPromocion  INT NULL,
     TituloPromo  VARCHAR(120) NOT NULL,
     PrecioPagado DECIMAL(10,2) NOT NULL,
-    IdOrden      INT NULL,                      -- la orden de trabajo que se genera al comprar
+    IdOrden      INT NULL,                      -- la orden de trabajo (promo comprada, o orden pagada)
+    Concepto     VARCHAR(20) NOT NULL DEFAULT 'promocion',  -- 'promocion' | 'orden' (pago de una orden normal)
+    UNIQUE KEY uq_pedidodet_orden (IdOrden),    -- una orden se paga una sola vez
     FOREIGN KEY (IdPedido)    REFERENCES Pedidos(IdPedido)             ON DELETE CASCADE,
     FOREIGN KEY (IdPromocion) REFERENCES Promociones(IdPromocion)      ON DELETE SET NULL,
     FOREIGN KEY (IdOrden)     REFERENCES OrdenesTrabajo(IdOrden)       ON DELETE SET NULL

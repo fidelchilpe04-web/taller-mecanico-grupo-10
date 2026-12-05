@@ -75,7 +75,7 @@ $csrfToken = (session_status() === PHP_SESSION_ACTIVE && isset($_SESSION['csrf_t
 
         <!-- Costo Estimado decimal (opcional: la BD permite NULL) -->
         <div class="form-group">
-            <label class="form-label">Costo Estimado ($)</label>
+            <label class="form-label">Mano de obra / costo estimado ($)</label>
             <input type="number" name="costoEstimado" class="form-control" step="0.01" min="0" placeholder="0.00" 
                    value="<?= $esEditar && $orden['CostoEstimado'] !== null ? htmlspecialchars((string) $orden['CostoEstimado']) : '' ?>">
         </div>

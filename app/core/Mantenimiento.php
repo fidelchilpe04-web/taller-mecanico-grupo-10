@@ -60,8 +60,9 @@ class Mantenimiento
         if (!self::activo() || !self::esAdmin()) {
             return;
         }
-        echo '<div class="alert-info" style="margin-bottom:20px;">🚧 <strong>Modo mantenimiento activo:</strong>'
-           . 'el público no puede entrar; solo el Admin puede usar el sistema.</div>';
+        echo '<div class="alert-info" style="margin-bottom:20px;">🚧 <strong>Modo mantenimiento activo:</strong> '
+           . 'el público no puede entrar; solo tú (Admin) ves el sitio. Para abrirlo de nuevo, pon la variable '
+           . '<code>MAINTENANCE_MODE</code> en <code>false</code> o bórrala.</div>';
     }
 
     /** Muestra la pantalla de mantenimiento y corta la ejecución. */

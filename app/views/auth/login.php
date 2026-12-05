@@ -30,6 +30,9 @@ $csrfToken = Csrf::token();
                     🚧 Sitio en mantenimiento: por ahora solo pueden entrar los administradores.
                 </div>
             <?php endif; ?>
+            <?php if (!empty($viniendoDeCompra)): ?>
+                <div class="alert-info">Para comprar inicia sesión o crea tu cuenta. Te devolveremos al catálogo con tu promoción en el carrito.</div>
+            <?php endif; ?>
             <?php if (!empty($error)): ?>
                 <div class="alert-error"><?= htmlspecialchars($error) ?></div>
             <?php endif; ?>
@@ -54,6 +57,9 @@ $csrfToken = Csrf::token();
 
             <p style="text-align:center; margin-top:16px; font-size:.9rem;">
                 <a href="index.php?ruta=auth/olvide-password">¿Olvidaste tu contraseña?</a>
+            </p>
+            <p style="text-align:center; margin-top:8px; font-size:.9rem;">
+                <a href="index.php?ruta=tienda">← Ver promociones sin iniciar sesión</a>
             </p>
             <p style="text-align:center; margin-top:8px; font-size:.9rem;">
                 ¿Eres cliente? <a href="index.php?ruta=auth/registrar-cliente">Regístrate aquí</a>

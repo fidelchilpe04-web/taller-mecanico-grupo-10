@@ -34,6 +34,12 @@ class VerificacionService
             return self::ENVIADO;
         }
 
+        // Recuperar la contraseña exige un correo ya confirmado. Se responde igual que si todo
+        // hubiera ido bien para no revelar qué cuentas existen ni cuáles están sin confirmar.
+        if ($proposito === CodigoVerificacionRepository::PROPOSITO_RECUPERAR && empty($usuario['CorreoVerificado'])) {
+            return self::ENVIADO;
+        }
+
         $codigo = $this->codigos->emitir($usuario['Correo'], $proposito);
         if ($codigo === null) {
             return self::ESPERA;
@@ -61,5 +67,31 @@ class VerificacionService
               . '<p style="color:#777;font-size:13px">Si no lo solicitaste tú, ignora este mensaje: nadie podrá entrar a tu cuenta sin este código.</p></div>';
 
         return Mailer::enviar($usuario['Correo'], $asunto, $html, $texto) ? self::ENVIADO : self::ERROR;
+    }
+
+    /** Envía el código de "cambiar correo" al correo NUEVO (todavía no pertenece a ninguna cuenta). */
+    public function enviarCambioCorreo(array $usuario, string $correoNuevo): string
+    {
+        $codigo = $this->codigos->emitir($correoNuevo, CodigoVerificacionRepository::PROPOSITO_CAMBIAR_CORREO);
+        if ($codigo === null) {
+            return self::ESPERA;
+        }
+
+        $minutos = CodigoVerificacionRepository::MINUTOS_VIGENCIA;
+        $nombre  = htmlspecialchars($usuario['Nombre']);
+        $asunto  = 'Confirma tu nuevo correo — Taller Mecánico';
+        $frase   = 'Usa este código para confirmar que este será el nuevo correo de tu cuenta';
+
+        $texto = "Hola {$usuario['Nombre']},\n\n{$frase}:\n\n    {$codigo}\n\n"
+               . "Vence en {$minutos} minutos. Si no lo solicitaste tú, ignora este mensaje: el correo de la cuenta no cambiará.\n\n— Taller Mecánico";
+
+        $html = '<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#222">'
+              . '<h2 style="color:#ff6a2b">⚙️ Taller Mecánico</h2>'
+              . "<p>Hola {$nombre},</p><p>{$frase}:</p>"
+              . "<p style=\"font-size:34px;letter-spacing:8px;font-weight:700;background:#f4f4f4;padding:14px;text-align:center;border-radius:8px\">{$codigo}</p>"
+              . "<p>Vence en <b>{$minutos} minutos</b>.</p>"
+              . '<p style="color:#777;font-size:13px">Si no lo solicitaste tú, ignora este mensaje: el correo de la cuenta no cambiará.</p></div>';
+
+        return Mailer::enviar($correoNuevo, $asunto, $html, $texto) ? self::ENVIADO : self::ERROR;
     }
 }

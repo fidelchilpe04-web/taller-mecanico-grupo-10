@@ -7,6 +7,8 @@ include __DIR__ . '/../partials/header_auth.php';
                 puedas elegir una contraseña nueva.
             </p>
 
+            <p style="color:var(--text-muted); font-size:.85rem; margin-bottom:14px;">Solo funciona con cuentas cuyo correo ya fue confirmado.</p>
+
             <form method="POST" action="index.php?ruta=auth/olvide-password">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
                 <div class="form-group">

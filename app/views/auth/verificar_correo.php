@@ -31,6 +31,6 @@ include __DIR__ . '/../partials/header_auth.php';
             </form>
 
             <p style="text-align:center; margin-top:12px; font-size:.9rem;">
-                <a href="index.php?ruta=auth/login">Volver a iniciar sesión</a>
+                <a href="index.php?ruta=auth/login">Confirmar después e iniciar sesión</a>
             </p>
 <?php include __DIR__ . '/../partials/footer_auth.php'; ?>

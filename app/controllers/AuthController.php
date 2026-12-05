@@ -8,6 +8,7 @@ use App\Core\Database;
 use App\Core\Mantenimiento;
 use App\Models\ClienteRepository;
 use App\Models\CodigoVerificacionRepository;
+use App\Models\PromocionRepository;
 use App\Models\UsuarioRepository;
 use App\Models\VerificacionService;
 
@@ -42,6 +43,15 @@ class AuthController
 
         $error = null;
 
+        // Venía del catálogo público pulsando «Agregar al carrito»: se recuerda qué quería
+        // para devolverlo al catálogo (con la promoción ya en su carrito) al entrar.
+        if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+            unset($_SESSION['retorno']);
+            if (($_GET['siguiente'] ?? '') === 'cliente/catalogo') {
+                $_SESSION['retorno'] = ['agregar' => (int) ($_GET['agregar'] ?? 0)];
+            }
+        }
+
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!Csrf::validar($_POST['csrf_token'] ?? null)) {
                 $error = 'Su sesión expiró. Vuelva a intentarlo.';
@@ -56,20 +66,10 @@ class AuthController
                         Mantenimiento::mostrar();
                     }
 
-                    // Contraseña correcta pero correo sin confirmar: no se abre sesión,
-                    // se manda a ingresar el código (y se envía uno nuevo si ya se puede).
-                    if (empty($usuario['CorreoVerificado'])) {
-                        $_SESSION['verif_correo'] = $usuario['Correo'];
-                        $envio = $this->verificacion->enviar($usuario['Correo'], CodigoVerificacionRepository::PROPOSITO_VERIFICAR);
-                        Auth::flash('info', 'Primero debes confirmar tu correo. ' . ($envio === VerificacionService::ENVIADO
-                            ? 'Te enviamos un código de 6 dígitos.'
-                            : 'Usa el último código que te enviamos o solicita uno nuevo.'));
-                        header('Location: index.php?ruta=auth/verificar-correo');
-                        exit;
-                    }
-
+                    // El correo sin confirmar YA NO impide entrar: la cuenta funciona y un aviso
+                    // permanente (partials/aviso_correo.php) invita a confirmarlo desde el panel.
                     Auth::iniciarSesionUsuario($usuario);
-                    header('Location: index.php?ruta=inicio');
+                    header('Location: index.php?ruta=' . self::destinoInicial());
                     exit;
                 }
 
@@ -77,13 +77,39 @@ class AuthController
             }
         }
 
-        $this->renderizar('auth/login', ['error' => $error]);
+        $this->renderizar('auth/login', ['error' => $error, 'viniendoDeCompra' => isset($_SESSION['retorno'])]);
+    }
+
+    /**
+     * Ruta a la que va quien acaba de entrar. Si venía del catálogo público con una
+     * promoción elegida y es Cliente, esa promoción se agrega a su carrito.
+     * También la usa la confirmación de correo del registro.
+     */
+    public static function destinoInicial(): string
+    {
+        $retorno = $_SESSION['retorno'] ?? null;
+        unset($_SESSION['retorno']);
+
+        if (!$retorno || ($_SESSION['usuario_rol'] ?? '') !== 'Cliente') {
+            return 'inicio';
+        }
+
+        $id = (int) ($retorno['agregar'] ?? 0);
+        if ($id > 0) {
+            $vigentes = (new PromocionRepository())->listarVigentesPorIds([$id], date('Y-m-d'));
+            if ($vigentes && !in_array($id, array_map('intval', $_SESSION['carrito'] ?? []), true)) {
+                $_SESSION['carrito'][] = $id;
+                Auth::flash('ok', '«' . $vigentes[0]['Titulo'] . '» se agregó a tu carrito.');
+            }
+        }
+
+        return 'cliente/catalogo';
     }
 
     public function logout(): void
     {
         Auth::cerrarSesion();
-        header('Location: index.php?ruta=auth/login');
+        header('Location: index.php?ruta=inicio');
         exit;
     }
 
@@ -176,7 +202,8 @@ class AuthController
                     $error = 'Las contraseñas no coinciden.';
                 } elseif (!in_array($genero, $generosValidos, true)) {
                     $error = 'Valor de género inválido.';
-                } elseif (($existente = $this->usuarios->buscarPorCorreo($correo)) && !$this->esClientePendiente($existente)) {
+                } elseif (($existente = $this->usuarios->buscarPorCorreo($correo))
+                    && (!$this->esClientePendiente($existente) || $this->usuarios->tieneActividad((int) $existente['IdUsuario']))) {
                     $error = 'Ya existe una cuenta registrada con ese correo.';
                 } else {
                     $db = Database::getConnection();
@@ -208,7 +235,7 @@ class AuthController
                     }
 
                     if ($error === null) {
-                        // La cuenta queda SIN verificar: no hay login hasta ingresar el código del correo.
+                        // La cuenta queda sin verificar hasta ingresar el código (puede dejarlo para después e iniciar sesión).
                         $_SESSION['verif_correo'] = $correo;
                         $envio = $this->verificacion->enviar($correo, CodigoVerificacionRepository::PROPOSITO_VERIFICAR);
                         Auth::flash(

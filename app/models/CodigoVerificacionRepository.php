@@ -21,6 +21,7 @@ class CodigoVerificacionRepository
 {
     public const PROPOSITO_VERIFICAR = 'verificar_correo';
     public const PROPOSITO_RECUPERAR = 'recuperar_password';
+    public const PROPOSITO_CAMBIAR_CORREO = 'cambiar_correo';   // el código se envía al correo NUEVO
     public const MINUTOS_VIGENCIA    = 10;
     public const MAX_INTENTOS        = 5;
     public const SEGUNDOS_ENTRE_ENVIOS = 60;

@@ -62,4 +62,25 @@ class UsuarioRepository
         $stmt = $this->db->prepare('DELETE FROM Usuarios WHERE IdUsuario = :id');
         $stmt->execute([':id' => $idUsuario]);
     }
+
+    /** Cambia el correo de acceso. Quien llama ya comprobó con un código que controla el correo nuevo. */
+    public function actualizarCorreo(int $idUsuario, string $correoNuevo): void
+    {
+        $stmt = $this->db->prepare('UPDATE Usuarios SET Correo = :c, CorreoVerificado = 1 WHERE IdUsuario = :id');
+        $stmt->execute([':c' => $correoNuevo, ':id' => $idUsuario]);
+    }
+
+    /**
+     * ¿La cuenta de Cliente ya se usó (tiene vehículos o compras)? Sirve para no borrar,
+     * al registrarse otra persona con el mismo correo, una cuenta sin confirmar que ya tiene datos.
+     */
+    public function tieneActividad(int $idUsuario): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT EXISTS(SELECT 1 FROM Clientes c JOIN Vehiculos v ON v.IdCliente = c.IdCliente WHERE c.IdUsuario = :a)
+                 OR EXISTS(SELECT 1 FROM Clientes c JOIN Pedidos p ON p.IdCliente = c.IdCliente WHERE c.IdUsuario = :b)'
+        );
+        $stmt->execute([':a' => $idUsuario, ':b' => $idUsuario]);
+        return (bool) $stmt->fetchColumn();
+    }
 }

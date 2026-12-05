@@ -21,6 +21,8 @@ $csrfToken = Csrf::token();
 $rolActual = Auth::usuario()['rol'] ?? '';
 $puedeCrear = in_array($rolActual, ['Admin', 'Recepcion'], true);
 $esAdmin = $rolActual === 'Admin';
+// Columna Acciones: Admin y Recepción (repuestos, asignar, editar...) y el Mecánico (solo ver repuestos).
+$verAcciones = $puedeCrear || $rolActual === 'Mecanico';
 ?>
 
 <div class="header-seccion">
@@ -49,13 +51,13 @@ $esAdmin = $rolActual === 'Admin';
                     <th>Costo Est.</th>
                     <th>Estado del Trabajo</th>
                     <th>Falla Reportada</th>
-                    <?php if ($puedeCrear): ?><th>Acciones</th><?php endif; ?>
+                    <?php if ($verAcciones): ?><th>Acciones</th><?php endif; ?>
                 </tr>
             </thead>
             <tbody>
                 <?php if (empty($ordenes)): ?>
                     <tr>
-                        <td colspan="<?= $puedeCrear ? 8 : 7 ?>" style="text-align: center; color: var(--text-muted)">
+                        <td colspan="<?= $verAcciones ? 8 : 7 ?>" style="text-align: center; color: var(--text-muted)">
                             No hay órdenes <?= $esAdmin ? 'de trabajo activas' : 'asignadas a ti' ?> en este momento.
                         </td>
                     </tr>
@@ -105,9 +107,16 @@ $esAdmin = $rolActual === 'Admin';
                                 title="<?= htmlspecialchars($o['DescripcionFalla']) ?>">
                                 <?= htmlspecialchars($o['DescripcionFalla']) ?>
                             </td>
-                            <?php if ($puedeCrear): ?>
+                            <?php if ($verAcciones): ?>
                             <td>
                                 <div style="display: flex; gap: 8px; flex-wrap: wrap">
+                                    <!-- Repuestos usados en la orden: Admin/Recepción los registran; el Mecánico solo los ve. -->
+                                    <a href="index.php?ruta=ordenes/repuestos&id=<?= (int) $o['IdOrden'] ?>"
+                                       class="btn btn-secondary"
+                                       style="padding: 6px 12px; font-size: .8rem">
+                                        <?= $puedeCrear ? 'Repuestos' : 'Ver repuestos' ?>
+                                    </a>
+
                                     <?php if (!$esAdmin): ?>
                                     <!-- Recepción: asignar / reasignar mecánico. Solo cambia el mecánico.
                                          El Admin no lo necesita: ya lo hace desde "Editar". -->

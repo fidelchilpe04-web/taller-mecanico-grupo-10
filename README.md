@@ -160,6 +160,8 @@ acceso se verifica en el servidor, en `public/index.php`, no solo ocultando boto
 | Eliminar promociones | ✅ | ❌ | ❌ |
 | Cambiar su contraseña olvidada con código por correo | ✅ | ✅ | ✅ |
 | Cambiar su contraseña desde su cuenta (con la actual, sin salir de la sesión) | ✅ | ✅ | ✅ |
+| Cambiar su correo (contraseña actual + código al correo nuevo) | ✅ | ✅ | ✅ |
+| Confirmar su correo más tarde desde el menú de cuenta | ✅ | ✅ | ✅ |
 
 Un Mecánico solo ve las órdenes que tiene asignadas (vía
 `OrdenTrabajoRepository::listarPorMecanico()`), gracias al vínculo opcional
@@ -291,6 +293,32 @@ Para cerrar el sitio al público mientras se agregan y prueban funciones nuevas:
 
 ---
 
+## 6.4 Repuestos por orden y pago de órdenes (fuera de promociones)
+
+**Repuestos usados en una orden** (tabla `DetallesRepuestosOrden`, pantalla `ordenes/repuestos`, botón «Repuestos»
+en la lista de órdenes):
+
+- **Admin y Recepción** agregan y quitan repuestos (ellos reciben los paquetes de los distribuidores y llevan el
+  inventario). El **Mecánico** solo los ve, y solo en las órdenes que tiene asignadas. El Cliente no entra aquí.
+- Cada alta/baja es una **transacción**: agregar guarda la línea con el precio de ese momento y **descuenta el stock**;
+  quitar borra la línea y **devuelve el stock**. Las filas se bloquean (`FOR UPDATE`) para que dos personas no se lleven
+  el mismo último repuesto.
+- No se pueden cambiar los repuestos de una orden **Entregada** ni de una que el cliente **ya pagó**.
+- En una orden que nació de una **promoción** los repuestos se registran (el inventario baja) pero no se cobran aparte.
+
+**Pago simulado de una orden normal** (`cliente/orden`, desde «Mis solicitudes» → «Ver detalle»):
+
+- Total = **mano de obra** (el campo «Mano de obra / costo estimado» de la orden) + **repuestos usados**. El monto se
+  calcula en el servidor con datos de la BD.
+- El pago se habilita cuando la orden está **Reparado** (ya no cambian los repuestos) o Entregado. Antes de eso el
+  cliente ve el desglose y un aviso. Si la orden no tiene mano de obra definida, aparece «Por cotizar».
+- Métodos: Tarjeta (simulado) y Transferencia (simulado). No se pide ni guarda ningún dato de tarjeta.
+- Reutiliza `Pedidos` / `PedidoDetalles` (`Concepto = 'orden'`), así el pago aparece en «Mis compras». Una orden se
+  paga una sola vez (índice único `uq_pedidodet_orden`).
+- **Bases ya creadas:** ejecutar una vez `database/migracion_002_repuestos_y_pago_ordenes.sql`.
+
+---
+
 ## 7. Base de datos
 
 11 tablas relacionadas (script completo en `database/esquema.sql`):
@@ -300,7 +328,7 @@ Para cerrar el sitio al público mientras se agregan y prueban funciones nuevas:
 - **Vehiculos** — datos del auto y su dueño; `IdCliente` (opcional) indica si lo registró un Cliente desde su panel (autoservicio) o el taller (`NULL`).
 - **Repuestos** — inventario (nombre, precio, stock).
 - **OrdenesTrabajo** — entidad central: `FOREIGN KEY` hacia `Vehiculos` (`ON DELETE RESTRICT`) y `Mecanicos` (`ON DELETE SET NULL`).
-- **DetallesRepuestosOrden** — repuestos usados en cada orden; `FOREIGN KEY` hacia `OrdenesTrabajo` (`ON DELETE CASCADE`) y `Repuestos` (`ON DELETE RESTRICT`).
+- **DetallesRepuestosOrden** — repuestos usados en cada orden (ahora se llena desde la pantalla «Repuestos» de cada orden); `FOREIGN KEY` hacia `OrdenesTrabajo` (`ON DELETE CASCADE`) y `Repuestos` (`ON DELETE RESTRICT`).
 - **Clientes** — perfil del registro público (teléfono, fecha de nacimiento, ciudad, género); `FOREIGN KEY IdUsuario → Usuarios` (`ON DELETE CASCADE`).
 - **CodigosVerificacion** — códigos de 6 dígitos hasheados, con vencimiento, intentos y estado (confirmar correo / cambiar contraseña).
 - **Promociones** — catálogo: precios, fechas, cupos, activa/pausada, quién la creó.
@@ -429,3 +457,16 @@ de extensiones de PHP.
 - La compra es una **simulación**: no se integra ninguna pasarela de pago ni se almacenan datos de tarjeta.
 - El carrito vive en la sesión: se pierde al cerrar sesión.
 - Cambiar la contraseña no cierra las sesiones que ya estuvieran abiertas en otros dispositivos.
+
+## Navegación, inicio público y correo sin confirmar
+
+- **Inicio público:** quien entra sin sesión ve primero el catálogo de promociones (`?ruta=tienda`) con las pestañas
+  *Todas*, *Nuevas* (últimos 14 días) y *Próximas a vencer* (≤ 7 días). «Comprar» lleva al login/registro y, al entrar,
+  devuelve al catálogo con esa promoción ya en el carrito.
+- **Barra superior + menú de cuenta** (avatar): arriba queda lo más usado; en el panel del avatar van Carrito, Mis compras,
+  Cambiar correo, Confirmar correo (si falta), Cambiar contraseña y Cerrar sesión. El personal usa el mismo menú sobre su barra lateral.
+- **Cambiar correo:** pide la contraseña actual y envía un código de 6 dígitos al correo *nuevo*; el correo solo cambia al ingresarlo.
+- **Correo sin confirmar:** ya no impide iniciar sesión. Se muestra un aviso permanente (no un error) explicando que, sin confirmar,
+  no se podrá recuperar la contraseña; se confirma cuando se quiera desde el menú de cuenta. «Olvidé mi contraseña» sigue
+  exigiendo correo confirmado (si no lo está, el código no se envía). Registrarse de nuevo con el correo de una cuenta sin
+  confirmar solo la reemplaza si todavía no tiene vehículos ni compras.

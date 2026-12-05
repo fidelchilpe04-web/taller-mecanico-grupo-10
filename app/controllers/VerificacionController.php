@@ -57,7 +57,7 @@ class VerificacionController
                         unset($_SESSION['verif_correo']);
                         Auth::iniciarSesionUsuario($usuario);
                         Auth::flash('ok', '¡Correo confirmado! Bienvenido.');
-                        header('Location: index.php?ruta=inicio');
+                        header('Location: index.php?ruta=' . AuthController::destinoInicial());
                         exit;
                     }
                     $error = 'No encontramos la cuenta. Regístrate de nuevo.';

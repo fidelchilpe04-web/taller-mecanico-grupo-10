@@ -18,6 +18,12 @@ class PedidoRepository
 {
     public const METODOS = ['Tarjeta (simulado)', 'Transferencia (simulado)', 'Pago en el taller'];
 
+    /** Para pagar una ORDEN (fuera de promociones) solo hay pagos inmediatos simulados. */
+    public const METODOS_ORDEN = ['Tarjeta (simulado)', 'Transferencia (simulado)'];
+
+    /** Estados de la orden en los que el cliente puede pagarla (el costo ya es el final). */
+    public const ESTADOS_PAGABLES = ['Reparado', 'Entregado'];
+
     private PDO $db;
 
     public function __construct() { $this->db = Database::getConnection(); }
@@ -121,6 +127,93 @@ class PedidoRepository
             }
             throw $e;
         }
+    }
+
+    /**
+     * Pago de una orden de trabajo normal (NO promoción): mano de obra (CostoEstimado) + repuestos.
+     * El monto se calcula aquí, con datos de la BD, nunca desde el navegador.
+     * @throws \RuntimeException con mensaje apto para el cliente
+     */
+    public function pagarOrden(int $idCliente, int $idOrden, string $metodo): int
+    {
+        if (!in_array($metodo, self::METODOS_ORDEN, true)) {
+            throw new \RuntimeException('Elige un método de pago.');
+        }
+
+        try {
+            $this->db->beginTransaction();
+
+            // Bloquea la orden (y solo si es de un vehículo de ESTE cliente).
+            $stmt = $this->db->prepare(
+                'SELECT o.Estado, o.CostoEstimado
+                 FROM OrdenesTrabajo o INNER JOIN Vehiculos v ON o.IdVehiculo = v.IdVehiculo
+                 WHERE o.IdOrden = :o AND v.IdCliente = :c FOR UPDATE'
+            );
+            $stmt->execute([':o' => $idOrden, ':c' => $idCliente]);
+            $orden = $stmt->fetch();
+            if (!$orden) {
+                throw new \RuntimeException('La orden no existe.');
+            }
+            if (!in_array($orden['Estado'], self::ESTADOS_PAGABLES, true)) {
+                throw new \RuntimeException('Podrás pagar cuando el taller marque tu vehículo como «Reparado».');
+            }
+
+            $stmt = $this->db->prepare('SELECT COUNT(*) FROM PedidoDetalles WHERE IdOrden = :o');
+            $stmt->execute([':o' => $idOrden]);
+            if ((int) $stmt->fetchColumn() > 0) {
+                throw new \RuntimeException('Esta orden ya está pagada.');
+            }
+
+            $stmt = $this->db->prepare(
+                'SELECT COALESCE(SUM(Cantidad * PrecioAplicado), 0) FROM DetallesRepuestosOrden WHERE IdOrden = :o'
+            );
+            $stmt->execute([':o' => $idOrden]);
+            $total = round((float) ($orden['CostoEstimado'] ?? 0) + (float) $stmt->fetchColumn(), 2);
+            if ($total <= 0) {
+                throw new \RuntimeException('Esta orden aún no tiene un costo definido: el taller debe cotizarla primero.');
+            }
+
+            $referencia = 'PED-' . strtoupper(bin2hex(random_bytes(4)));
+            $stmt = $this->db->prepare(
+                "INSERT INTO Pedidos (IdCliente, Total, MetodoPago, Estado, CodigoReferencia)
+                 VALUES (:cli, :total, :metodo, 'Pagado (simulado)', :ref)"
+            );
+            $stmt->execute([
+                ':cli' => $idCliente, ':total' => number_format($total, 2, '.', ''),
+                ':metodo' => $metodo, ':ref' => $referencia,
+            ]);
+            $idPedido = (int) $this->db->lastInsertId();
+
+            $stmt = $this->db->prepare(
+                "INSERT INTO PedidoDetalles (IdPedido, IdPromocion, TituloPromo, PrecioPagado, IdOrden, Concepto)
+                 VALUES (:p, NULL, :titulo, :precio, :orden, 'orden')"
+            );
+            $stmt->execute([
+                ':p' => $idPedido, ':titulo' => 'Servicio · orden #' . $idOrden . ' (mano de obra + repuestos)',
+                ':precio' => number_format($total, 2, '.', ''), ':orden' => $idOrden,
+            ]);
+
+            $this->db->commit();
+            return $idPedido;
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /** Pago asociado a una orden: de promoción o directo (null = sin pagar). */
+    public function pagoDeOrden(int $idOrden): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT d.Concepto, d.IdPedido, p.Estado, p.MetodoPago, p.CodigoReferencia, p.FechaPedido
+             FROM PedidoDetalles d INNER JOIN Pedidos p ON d.IdPedido = p.IdPedido
+             WHERE d.IdOrden = :o LIMIT 1'
+        );
+        $stmt->execute([':o' => $idOrden]);
+        $row = $stmt->fetch();
+        return $row ?: null;
     }
 
     public function listarPorCliente(int $idCliente): array

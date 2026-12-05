@@ -35,14 +35,74 @@ class CatalogoController
         $this->vehiculos = new VehiculoRepository();
     }
 
+    /** Días de una promoción para considerarla «nueva» y para avisar que está por vencer. */
+    private const DIAS_NUEVA = 14;
+    private const DIAS_POR_VENCER = 7;
+
+    /** Catálogo del Cliente con sesión (con carrito). */
     public function catalogo(): void
     {
         $this->clienteActual();
-        $this->renderizar('clientes/catalogo', [
-            'promociones' => $this->promos->listarVigentes(date('Y-m-d')),
-            'enCarrito'   => $this->idsCarrito(),
-            'csrfToken'   => Csrf::token(),
+        $this->renderizar('clientes/catalogo', $this->datosCatalogo() + [
+            'enCarrito' => $this->idsCarrito(),
+            'csrfToken' => Csrf::token(),
         ]);
+    }
+
+    /**
+     * Página de inicio PÚBLICA (sin sesión): el catálogo de promociones. Quien intenta
+     * comprar es enviado al login/registro; no hay carrito para visitantes.
+     */
+    public function publico(): void
+    {
+        $usuario = Auth::usuario();
+        if ($usuario) {
+            $filtro = $this->filtroActual();
+            header('Location: index.php?ruta=' . ($usuario['rol'] === 'Cliente'
+                ? 'cliente/catalogo&filtro=' . $filtro : 'inicio'));
+            exit;
+        }
+        $this->renderizar('publico/tienda', $this->datosCatalogo());
+    }
+
+    private function filtroActual(): string
+    {
+        $f = $_GET['filtro'] ?? 'todas';
+        return in_array($f, ['todas', 'nuevas', 'por-vencer'], true) ? $f : 'todas';
+    }
+
+    /**
+     * Promociones vigentes según la pestaña elegida:
+     *  - todas: todo lo que se puede comprar hoy
+     *  - nuevas: publicadas (o iniciadas) en los últimos 14 días, las más recientes primero
+     *  - por-vencer: terminan en los próximos 7 días, las que vencen antes primero
+     * Cada promoción trae «_dias» (días que le quedan) y «_nueva».
+     */
+    private function datosCatalogo(): array
+    {
+        $hoy = date('Y-m-d');
+        $filtro = $this->filtroActual();
+        $todas = $this->promos->listarVigentes($hoy);
+
+        $limiteNueva = strtotime($hoy . ' -' . self::DIAS_NUEVA . ' days');
+        foreach ($todas as &$p) {
+            $p['_dias'] = (int) round((strtotime($p['FechaFin']) - strtotime($hoy)) / 86400);
+            $publicada  = max(strtotime(substr((string) $p['CreatedAt'], 0, 10)), strtotime($p['FechaInicio']));
+            $p['_nueva'] = $publicada >= $limiteNueva;
+            $p['_publicada'] = $publicada;
+        }
+        unset($p);
+
+        $nuevas    = array_values(array_filter($todas, fn(array $p) => $p['_nueva']));
+        $porVencer = array_values(array_filter($todas, fn(array $p) => $p['_dias'] <= self::DIAS_POR_VENCER));
+        usort($nuevas, fn($a, $b) => [$b['_publicada'], $b['IdPromocion']] <=> [$a['_publicada'], $a['IdPromocion']]);
+        usort($porVencer, fn($a, $b) => $a['_dias'] <=> $b['_dias']);
+
+        return [
+            'promociones' => ['todas' => $todas, 'nuevas' => $nuevas, 'por-vencer' => $porVencer][$filtro],
+            'filtro'      => $filtro,
+            'conteos'     => ['todas' => count($todas), 'nuevas' => count($nuevas), 'por-vencer' => count($porVencer)],
+        ];
     }
 
     public function carrito(): void
@@ -73,8 +133,14 @@ class CatalogoController
             Auth::flash('ok', '«' . $vigentes[0]['Titulo'] . '» se agregó a tu carrito.');
         }
 
-        header('Location: index.php?ruta=cliente/catalogo');
+        header('Location: index.php?ruta=cliente/catalogo&filtro=' . $this->filtroPost());
         exit;
+    }
+
+    private function filtroPost(): string
+    {
+        $f = $_POST['filtro'] ?? 'todas';
+        return in_array($f, ['todas', 'nuevas', 'por-vencer'], true) ? $f : 'todas';
     }
 
     public function quitar(): void

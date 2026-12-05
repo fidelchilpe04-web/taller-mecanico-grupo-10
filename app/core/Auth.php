@@ -52,6 +52,8 @@ class Auth
             'nombre' => $_SESSION['usuario_nombre'] ?? '',
             'correo' => $_SESSION['usuario_correo'] ?? '',
             'rol'    => $_SESSION['usuario_rol'] ?? '',
+            // false = entró sin confirmar su correo (sesiones antiguas sin el dato cuentan como confirmadas).
+            'verificado' => $_SESSION['usuario_verificado'] ?? true,
         ];
     }
 
@@ -68,6 +70,7 @@ class Auth
         $_SESSION['usuario_nombre'] = $usuario['Nombre'];
         $_SESSION['usuario_correo'] = $usuario['Correo'];
         $_SESSION['usuario_rol']    = $usuario['Rol'];
+        $_SESSION['usuario_verificado'] = !empty($usuario['CorreoVerificado']);
 
         Csrf::regenerar();
     }
