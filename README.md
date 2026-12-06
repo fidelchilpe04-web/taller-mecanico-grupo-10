@@ -2,7 +2,7 @@
 
 Proyecto Integrador Final — Programación 4 (Aplicaciones Web)
 Universidad Agraria del Ecuador · Ciencias de la Computación
-**Grupo 8** · Período 2026-2027 CI
+**Grupo 10** · Período 2026-2027 CI
 
 Sistema web para la gestión de un taller mecánico automotriz: control de
 vehículos, órdenes de trabajo, inventario de repuestos y personal, con
@@ -56,11 +56,14 @@ proyecto/
 │   │   ├── ClienteController.php      ← panel del Cliente + export CSV para Admin
 │   │   ├── CatalogoController.php     ← catálogo, carrito y compra simulada (Cliente)
 │   │   ├── PromocionController.php    ← CRUD de promociones (Admin / Recepción)
+│   │   ├── ProveedorController.php    ← proveedores / distribuidores (Admin / Recepción)
+│   │   ├── OrdenCompraController.php  ← pedidos a proveedores y recepción de mercadería (Admin / Recepción)
 │   │   └── VerificacionController.php ← verificar correo y cambiar contraseña con código
 │   ├── models/                ← entidades + clases Repository (todo el SQL vive aquí)
 │   │   ├── Vehiculo.php, VehiculoRepository.php
 │   │   ├── OrdenTrabajoRepository.php
-│   │   ├── RepuestoRepository.php
+│   │   ├── RepuestoRepository.php, InventarioRepository.php  ← inventario por movimientos
+│   │   ├── ProveedorRepository.php, OrdenCompraRepository.php
 │   │   ├── MecanicoRepository.php
 │   │   ├── UsuarioRepository.php
 │   │   ├── ClienteRepository.php
@@ -76,11 +79,13 @@ proyecto/
 │       ├── Auth.php           ← sesión, login/logout, control de rol
 │       ├── Csrf.php           ← generación y validación de token CSRF
 │       ├── Config.php         ← lectura de config/.env y variables de entorno
+│       ├── PagoSimulado.php   ← validación de formato del pago simulado (tarjeta / transferencia / taller)
 │       └── Mailer.php         ← envío de correo (log / SMTP / Brevo)
 ├── config/
 │   └── .env.example           ← plantilla de credenciales de BD (copiar como .env)
 ├── database/
-│   └── esquema.sql            ← script de creación de tablas + semilla del usuario Admin
+│   ├── esquema.sql            ← creación completa de tablas + semilla del usuario Admin (instalaciones nuevas)
+│   └── migracion_001_inventario.sql ← solo lo nuevo, para actualizar una base que ya existe (se ejecuta a mano, una vez)
 ├── docs/
 │   └── auditoria_owasp.md     ← checklist de seguridad OWASP Top 10
 ├── Dockerfile                 ← cómo construir y ejecutar el proyecto en Railway (PHP 8.2 + pdo_mysql)
@@ -102,10 +107,10 @@ proyecto/
 
 3. Importar la base de datos: abrir phpMyAdmin → pestaña "Importar" →
    seleccionar `database/esquema.sql`.
-   > **Si ya tenías la base creada** (versión anterior sin catálogo ni códigos por correo), NO reimportes el
-   > esquema: importa solo `database/migracion_001_correo_catalogo.sql` (una vez). Marca como verificadas las
-   > cuentas que ya existen.
-   > Antes de importar, generar una contraseña real para el usuario Admin
+   > **Si ya tenías la base creada, NO reimportes `esquema.sql`.** Ejecuta en su lugar, una sola vez y desde la
+   > pestaña SQL de phpMyAdmin, `database/migracion_001_inventario.sql` (crea las tablas nuevas y conserva los datos:
+   > el stock que ya tenían los repuestos pasa a ser su movimiento «Inicial»).
+   > Antes de importar en un servidor público, generar una contraseña real para el usuario Admin
    > (ver sección 5) y reemplazar el valor de ejemplo en el `INSERT` del script.
 
 4. Configurar la conexión: copiar `config/.env.example` como `config/.env`.
@@ -123,7 +128,7 @@ proyecto/
 ## 5. Generar la contraseña del usuario Admin
 
 El único usuario sembrado en la base de datos es el Admin (correo
-`admin@taller.com` por defecto) — es necesario para poder iniciar sesión
+`admin@taller.com`; la clave de ejemplo del script es `admin123`, **cámbiala**) — es necesario para poder iniciar sesión
 por primera vez y crear al resto de usuarios desde la aplicación.
 
 Generar un hash real de contraseña con PHP:
@@ -150,8 +155,11 @@ acceso se verifica en el servidor, en `public/index.php`, no solo ocultando boto
 | Registrar vehículo | ✅ | ✅ | ❌ |
 | Abrir orden de trabajo | ✅ | ✅ | ❌ |
 | Editar / eliminar vehículo u orden | ✅ | ❌ | ❌ |
-| Gestionar repuestos (crear/editar/eliminar) | ✅ | ❌ | ❌ |
-| Ajustar stock de repuestos (+/−) | ✅ | ✅ | ✅ |
+| Registrar y editar repuestos (nombre, precio, stock inicial) | ✅ | ✅ | ❌ |
+| Eliminar repuestos | ✅ | ❌ | ❌ |
+| Gestionar proveedores y pedidos de compra; **recibir** mercadería (suma stock) | ✅ | ✅ | ❌ |
+| Ver el historial de movimientos de un repuesto | ✅ | ✅ | ❌ |
+| Ajuste manual de stock (merma, conteo físico) con motivo | ✅ | ❌ | ❌ |
 | Gestionar mecánicos / registrar usuarios | ✅ | ❌ | ❌ |
 | Ver todas las órdenes activas | ✅ | ✅ | ❌ (solo las suyas) |
 | Cambiar el estado de una orden | ✅ | ✅ | ✅ |
@@ -194,7 +202,7 @@ personal del taller). Se diferencia de los otros tres en que:
 | Confirmar su correo | `auth/verificar-correo` | Tras registrarse recibe un código de 6 dígitos; hasta ingresarlo no puede iniciar sesión. |
 | Ver el catálogo de promociones | `cliente/catalogo` | Solo las promociones activas, vigentes hoy y con cupos. |
 | Usar el carrito | `cliente/carrito` | Agregar / quitar promociones (una unidad por promoción). El carrito guarda solo ids; los precios se leen siempre de la BD. |
-| Comprar (simulado) | `cliente/checkout` | Elige uno de SUS vehículos y un método de pago. **No se cobra nada ni se pide tarjeta.** Genera un pedido y una Orden de Trabajo por promoción, que el taller ve en «Órdenes Activas». |
+| Comprar (simulado) | `cliente/checkout` | Elige uno de SUS vehículos y un método de pago. **No se cobra nada:** el pago es simulado (ver 6.6). Genera un pedido y una Orden de Trabajo por promoción, que el taller ve en «Órdenes Activas». |
 | Ver sus compras | `cliente/pedidos` | Historial y detalle de cada pedido, con el estado del servicio. |
 | Cerrar sesión | `auth/logout` | — |
 
@@ -231,7 +239,7 @@ como el resto de borrados del sistema. Al eliminar, el historial de compras se c
 guarda una copia del título y el precio pagado.
 
 Ejemplo del enunciado: *«Promo del día: Revisión ABC de tu vehículo — incluye cambio de aceite y líquido
-de frenos»*. Hay una versión lista en `database/semilla_promocion_ejemplo.sql` (opcional).
+de frenos»*. Se puede crear desde el menú «🏷️ Promociones» con esos datos.
 
 **Reglas del flujo de compra**
 
@@ -239,7 +247,7 @@ de frenos»*. Hay una versión lista en `database/semilla_promocion_ejemplo.sql`
 - Al confirmar, en **una transacción**: se re-validan las promociones contra la BD (con `SELECT ... FOR UPDATE`,
   para que dos compras simultáneas no se lleven el mismo último cupo), se descuentan cupos, se crea el `Pedido`
   y se abre una `OrdenTrabajo` por promoción en estado `Ingresado` para el vehículo elegido.
-- Método «Pago en el taller» deja el pedido como `Pendiente de pago`; los otros dos como `Pagado (simulado)`.
+- Método «Pago en el taller» deja el pedido como `Pendiente de pago` y abre la orden imprimible; tarjeta y transferencia quedan como `Pagado (simulado)` (detalle en 6.6).
 - Un cliente solo puede comprar para sus propios vehículos y ver sus propios pedidos (verificado en el servidor).
 
 ---
@@ -300,9 +308,9 @@ en la lista de órdenes):
 
 - **Admin y Recepción** agregan y quitan repuestos (ellos reciben los paquetes de los distribuidores y llevan el
   inventario). El **Mecánico** solo los ve, y solo en las órdenes que tiene asignadas. El Cliente no entra aquí.
-- Cada alta/baja es una **transacción**: agregar guarda la línea con el precio de ese momento y **descuenta el stock**;
-  quitar borra la línea y **devuelve el stock**. Las filas se bloquean (`FOR UPDATE`) para que dos personas no se lleven
-  el mismo último repuesto.
+- Cada alta/baja es una **transacción**: agregar guarda la línea con el precio de ese momento y registra un movimiento
+  de **Consumo** (resta stock); quitar borra la línea y registra una **Devolución** (suma). El repuesto se bloquea
+  (`FOR UPDATE`) para que dos personas no se lleven el mismo último repuesto.
 - No se pueden cambiar los repuestos de una orden **Entregada** ni de una que el cliente **ya pagó**.
 - En una orden que nació de una **promoción** los repuestos se registran (el inventario baja) pero no se cobran aparte.
 
@@ -312,21 +320,61 @@ en la lista de órdenes):
   calcula en el servidor con datos de la BD.
 - El pago se habilita cuando la orden está **Reparado** (ya no cambian los repuestos) o Entregado. Antes de eso el
   cliente ve el desglose y un aviso. Si la orden no tiene mano de obra definida, aparece «Por cotizar».
-- Métodos: Tarjeta (simulado) y Transferencia (simulado). No se pide ni guarda ningún dato de tarjeta.
+- Métodos: Tarjeta (simulado) y Transferencia (simulado), con el mismo formulario de la sección 6.6 (datos de prueba, solo se valida el formato).
 - Reutiliza `Pedidos` / `PedidoDetalles` (`Concepto = 'orden'`), así el pago aparece en «Mis compras». Una orden se
   paga una sola vez (índice único `uq_pedidodet_orden`).
-- **Bases ya creadas:** ejecutar una vez `database/migracion_002_repuestos_y_pago_ordenes.sql`.
+
+---
+
+## 6.5 Inventario por movimientos, proveedores y compras
+
+El stock **ya no es un número que se edita**: es la suma de los movimientos del repuesto (tabla `MovimientosInventario`).
+Así siempre se sabe quién, cuándo y por qué cambió. Se eliminaron los botones +/−.
+
+| Tipo de movimiento | Cuándo se crea | Signo |
+|---|---|---|
+| `Inicial` | Al registrar un repuesto con stock inicial (o al migrar el stock que ya existía) | + |
+| `Compra` | Al **recibir** una orden de compra a un proveedor | + |
+| `Consumo` | Al agregar el repuesto a una orden de trabajo | − |
+| `Devolucion` | Al quitarlo de la orden | + |
+| `Ajuste` | Solo Admin, con motivo obligatorio (pantalla «Movimientos»); nunca deja el stock negativo | ± |
+
+**Flujo de compra a un distribuidor** (menú «🚚 Compras», Admin **y Recepción**, para que si el Admin no está,
+Recepción pueda recibir el pedido):
+
+1. Registrar el **proveedor** (`proveedores`).
+2. Crear la **orden de compra** (`compras/crear`): proveedor, repuestos y cantidades pedidas. Queda `Pendiente`; el stock no cambia todavía.
+3. Cuando llega la mercadería, **Recibir** (`compras/ver`): se escribe la cantidad realmente recibida de cada línea
+   (puede ser menos; se puede recibir en partes). Cada recepción crea movimientos `Compra` dentro de una transacción.
+   Al completarse todo la orden pasa a `Recibida`; también se puede `Cancelar` mientras esté pendiente.
+
+Tablas nuevas: `Proveedores`, `OrdenesCompra`, `OrdenCompraDetalle`, `MovimientosInventario` (y la columna `Pedidos.Comprobante`). Para una base existente están en `database/migracion_001_inventario.sql`.
+
+## 6.6 Pago simulado y orden para pagar en el taller
+
+El cliente puede escribir **datos de prueba** (inventados) para que el pago se parezca a uno real; **no hay cobro ni verificación
+bancaria y los datos no se guardan**. `PagoSimulado::validar()` solo revisa el formato:
+
+- **Tarjeta:** titular, número (13–19 dígitos), vencimiento `MM/AA` no vencido y CVV de 3–4 dígitos. Solo se conserva que se pagó con tarjeta.
+- **Transferencia:** banco, titular de la cuenta y número de comprobante (6–12 dígitos). El comprobante sí se guarda (`Pedidos.Comprobante`) como referencia; la cuenta destino mostrada es ficticia.
+- **Pago en el taller:** no pide datos; al confirmar se abre una **ventana con la orden de pago** (referencia, cliente, servicios y total)
+  con botón **Imprimir** (la impresión muestra solo el ticket). El pedido queda `Pendiente de pago` y el cliente va al taller a pagar.
+  Se puede reabrir desde «Mis compras».
+- **Cancelar un pedido:** mientras esté `Pendiente de pago` el cliente puede cancelarlo (se devuelven los cupos de la promoción y se retira la
+  orden si el taller aún no empezó; si ya trabajó en ella, no se permite).
 
 ---
 
 ## 7. Base de datos
 
-11 tablas relacionadas (script completo en `database/esquema.sql`):
+15 tablas relacionadas (script completo en `database/esquema.sql`):
 
 - **Usuarios** — cuentas de acceso (correo, contraseña con `password_hash`, rol: Admin/Mecanico/Recepcion/Cliente).
 - **Mecanicos** — personal del taller; `IdUsuario` (opcional) vincula un mecánico a su cuenta de login.
 - **Vehiculos** — datos del auto y su dueño; `IdCliente` (opcional) indica si lo registró un Cliente desde su panel (autoservicio) o el taller (`NULL`).
-- **Repuestos** — inventario (nombre, precio, stock).
+- **Repuestos** — catálogo de repuestos (nombre, precio). El stock se calcula con `MovimientosInventario`.
+- **MovimientosInventario** — cada entrada/salida de stock con tipo, cantidad, motivo, usuario y (si aplica) la orden de trabajo o de compra.
+- **Proveedores**, **OrdenesCompra** y **OrdenCompraDetalle** — distribuidores y pedidos de reposición (sección 6.5).
 - **OrdenesTrabajo** — entidad central: `FOREIGN KEY` hacia `Vehiculos` (`ON DELETE RESTRICT`) y `Mecanicos` (`ON DELETE SET NULL`).
 - **DetallesRepuestosOrden** — repuestos usados en cada orden (ahora se llena desde la pantalla «Repuestos» de cada orden); `FOREIGN KEY` hacia `OrdenesTrabajo` (`ON DELETE CASCADE`) y `Repuestos` (`ON DELETE RESTRICT`).
 - **Clientes** — perfil del registro público (teléfono, fecha de nacimiento, ciudad, género); `FOREIGN KEY IdUsuario → Usuarios` (`ON DELETE CASCADE`).
@@ -341,8 +389,8 @@ en la lista de órdenes):
 una sola consulta.
 
 **Transacción real** (`OrdenTrabajoRepository::crearConRepuestos()`): crea
-una orden y descuenta stock de los repuestos usados en una sola operación
-atómica — si el stock no alcanza, revierte todo con `rollBack()`.
+una orden y registra los movimientos de consumo de los repuestos usados en una sola operación
+atómica — si el stock no alcanza, revierte todo con `rollBack()`. Lo mismo ocurre al recibir una orden de compra.
 
 ---
 
@@ -353,15 +401,13 @@ en el header `X-CSRF-Token` para verbos que modifican datos):
 
 | Método | Endpoint | Descripción | Acceso |
 |---|---|---|---|
-| `GET` | `api/repuestos.php` | Lista todos los repuestos | Cualquier usuario autenticado |
-| `GET` | `api/repuestos.php?id=X` | Obtiene un repuesto puntual | Cualquier usuario autenticado |
-| `POST` | `api/repuestos.php` | Crea un repuesto nuevo | Solo Admin |
-| `PUT` | `api/repuestos.php?id=X` | Actualiza (usado para el ajuste rápido de stock +/−) | Cualquier usuario autenticado |
+| `GET` | `api/repuestos.php` | Lista los repuestos (con el `Stock` calculado) | Personal del taller (no Cliente) |
+| `GET` | `api/repuestos.php?id=X` | Obtiene un repuesto puntual | Personal del taller |
+| `POST` | `api/repuestos.php` | Crea un repuesto (con stock inicial opcional) | Admin y Recepción |
+| `PUT` | `api/repuestos.php?id=X` | Actualiza nombre y precio. El stock **no** se edita aquí (responde 400); cambia por movimientos | Admin y Recepción |
 | `DELETE` | `api/repuestos.php?id=X` | Elimina un repuesto | Solo Admin |
 
-Consumido desde `app/views/repuestos/listar.php` con `fetch()` en
-`public/js/javascripapp.js` — los botones `+`/`−` de stock actualizan la
-base de datos y la interfaz sin recargar la página.
+El stock solo cambia mediante compras recibidas, consumo en órdenes o ajustes del Admin (sección 6.5).
 
 Códigos HTTP: `200` éxito, `400` datos incompletos, `401` sin sesión, `403`
 sin permiso o CSRF inválido, `404` repuesto no encontrado, `409` conflicto
@@ -381,6 +427,7 @@ Checklist completo en `docs/auditoria_owasp.md`. Resumen:
 - Mensajes de error genéricos en login (no revelan si falló el correo o la contraseña).
 - Errores de base de datos (violación de `FOREIGN KEY`/`UNIQUE`) atrapados y mostrados como mensaje claro, nunca como stack trace de PHP.
 - `config/.env` fuera de `public/`, **nunca subido a GitHub** (ver `.gitignore`); en la nube las credenciales llegan por variables de entorno.
+- Pago simulado: no se guardan números de tarjeta ni CVV; las compras y recepciones de inventario usan transacciones con bloqueo de filas.
 - Registro público de Clientes con honeypot anti-bots y rol fijado en servidor (no viaja en el formulario).
 
 ---
@@ -442,7 +489,7 @@ de extensiones de PHP.
    contraseña real para el Admin (no dejar `admin123`).
    **Correo en Railway:** agregar también `MAIL_DRIVER=brevo`, `BREVO_API_KEY`, `MAIL_FROM` y `MAIL_FROM_NAME`
    (sección 6.2). No uses `smtp` en planes Free/Trial/Hobby: Railway bloquea el SMTP saliente.
-   Si la base de Railway ya existía, ejecutar `database/migracion_001_correo_catalogo.sql` una vez.
+   Si la base de Railway ya existía, ejecutar `database/migracion_001_inventario.sql` una vez (pestaña SQL de phpMyAdmin).
 6. En el servicio de la app → *Settings* → *Networking* → *Generate
    Domain* → obtiene la URL pública (ej.
    `tuproyecto-production.up.railway.app`), lista para compartir.
@@ -454,7 +501,7 @@ de extensiones de PHP.
 - Rate limiting o bloqueo tras múltiples intentos fallidos de login/registro: no implementado (solo el honeypot básico en el registro de Clientes).
 - Log de auditoría de accesos: no implementado.
 - Los límites de la verificación por correo son por correo+propósito (1/min, 5/h, 5 intentos por código); no hay límite por IP.
-- La compra es una **simulación**: no se integra ninguna pasarela de pago ni se almacenan datos de tarjeta.
+- La compra es una **simulación**: no se integra ninguna pasarela de pago, no se verifica que la tarjeta sea real y no se almacenan sus datos.
 - El carrito vive en la sesión: se pierde al cerrar sesión.
 - Cambiar la contraseña no cierra las sesiones que ya estuvieran abiertas en otros dispositivos.
 

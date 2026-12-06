@@ -2,10 +2,6 @@
 
 <h2 class="titulo-seccion" style="margin-bottom:16px;">Confirmar compra</h2>
 
-<div class="alert-info">
-    <strong>Compra simulada:</strong> no se realiza ningún cobro ni se te pide ningún dato de tarjeta.
-</div>
-
 <?php if (!empty($error)): ?>
     <div class="alert-error"><?= htmlspecialchars($error) ?></div>
 <?php endif; ?>
@@ -28,7 +24,7 @@
         <p style="color:var(--text-muted);">Para comprar necesitas registrar el vehículo al que se le hará el servicio.</p>
         <a href="index.php?ruta=cliente/vehiculos/crear" class="btn btn-primary" style="margin-top:12px;">+ Registrar un vehículo</a>
     <?php else: ?>
-    <form method="POST" action="index.php?ruta=cliente/checkout">
+    <form method="POST" action="index.php?ruta=cliente/checkout" autocomplete="off">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
 
         <div class="form-group">
@@ -40,19 +36,11 @@
             </select>
         </div>
 
-        <div class="form-group">
-            <label class="form-label">Método de pago</label>
-            <?php foreach ($metodos as $i => $m): ?>
-                <label style="display:flex; align-items:center; gap:8px; padding:6px 0; cursor:pointer;">
-                    <input type="radio" name="metodo" value="<?= htmlspecialchars($m) ?>" <?= $i === 0 ? 'checked' : '' ?> required>
-                    <?= htmlspecialchars($m) ?>
-                </label>
-            <?php endforeach; ?>
-        </div>
+        <?php include __DIR__ . '/../partials/pago_campos.php'; ?>
 
         <div class="form-acciones">
             <a href="index.php?ruta=cliente/carrito" class="btn btn-secondary">Volver al carrito</a>
-            <button type="submit" class="btn btn-primary">Confirmar compra · $<?= number_format($total, 2) ?></button>
+            <button type="submit" class="btn btn-primary">Confirmar y pagar · $<?= number_format($total, 2) ?></button>
         </div>
     </form>
     <?php endif; ?>

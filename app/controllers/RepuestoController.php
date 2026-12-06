@@ -2,7 +2,9 @@
 
 namespace App\Controllers;
 
+use App\Core\Auth;
 use App\Core\Csrf;
+use App\Models\InventarioRepository;
 use App\Models\RepuestoRepository;
 
 /**
@@ -36,7 +38,8 @@ class RepuestoController
             $this->repositorio->crear(
                 $_POST['nombre'] ?? '',
                 (float) ($_POST['precioUnitario'] ?? 0),
-                (int) ($_POST['stock'] ?? 0)
+                max(0, (int) ($_POST['stock'] ?? 0)),
+                Auth::usuario()['id'] ?? null
             );
             header('Location: index.php?ruta=repuestos');
             exit;
@@ -57,8 +60,7 @@ class RepuestoController
             $this->repositorio->actualizar(
                 $id,
                 $_POST['nombre'] ?? '',
-                (float) ($_POST['precioUnitario'] ?? 0),
-                (int) ($_POST['stock'] ?? 0)
+                (float) ($_POST['precioUnitario'] ?? 0)
             );
             header('Location: index.php?ruta=repuestos');
             exit;
@@ -84,6 +86,44 @@ class RepuestoController
         }
         header('Location: index.php?ruta=repuestos');
         exit;
+    }
+
+    /** Historial de movimientos de un repuesto + formulario de ajuste manual (solo Admin). */
+    public function movimientos(): void
+    {
+        $id = (int) ($_GET['id'] ?? $_POST['id'] ?? 0);
+        $repuesto = $this->repositorio->buscarPorId($id);
+        if (!$repuesto) {
+            header('Location: index.php?ruta=repuestos');
+            exit;
+        }
+
+        $inventario = new InventarioRepository();
+        $error = null;
+
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (!Csrf::validar($_POST['csrf_token'] ?? null)) {
+                http_response_code(403);
+                die('Token de seguridad inválido. Actualice la página e intente nuevamente.');
+            }
+            if ((Auth::usuario()['rol'] ?? '') !== 'Admin') {
+                Auth::denegarAcceso();
+            }
+            try {
+                $inventario->ajustar($id, (int) ($_POST['cantidad'] ?? 0), $_POST['motivo'] ?? '', Auth::usuario()['id'] ?? null);
+                Auth::flash('ok', 'Ajuste registrado.');
+                header('Location: index.php?ruta=repuestos/movimientos&id=' . $id);
+                exit;
+            } catch (\RuntimeException $e) {
+                $error = $e->getMessage();
+            }
+        }
+
+        $this->renderizar('repuestos/movimientos', [
+            'repuesto'    => $repuesto,
+            'movimientos' => $inventario->movimientosDe($id),
+            'error'       => $error,
+        ]);
     }
 
     private function renderizar(string $vista, array $datos): void

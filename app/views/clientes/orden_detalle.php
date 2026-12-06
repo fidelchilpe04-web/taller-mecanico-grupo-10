@@ -59,19 +59,10 @@ $esPromo = $pago !== null && $pago['Concepto'] === 'promocion';
            <?= htmlspecialchars($pago['MetodoPago']) ?> —
            <a href="index.php?ruta=cliente/pedido&id=<?= (int) $pago['IdPedido'] ?>">ver comprobante <?= htmlspecialchars($pago['CodigoReferencia']) ?></a>.</p>
     <?php elseif ($puedePagar && $total > 0): ?>
-        <div class="alert-info">Compra simulada: no se realiza ningún cobro ni se pide ningún dato de tarjeta.</div>
-        <form method="POST" action="index.php?ruta=cliente/orden/pagar">
+        <form method="POST" action="index.php?ruta=cliente/orden/pagar" autocomplete="off">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
             <input type="hidden" name="idOrden" value="<?= $idOrden ?>">
-            <div class="form-group">
-                <label class="form-label">Método de pago</label>
-                <?php foreach ($metodos as $i => $m): ?>
-                    <label style="display:flex; align-items:center; gap:8px; padding:6px 0; cursor:pointer;">
-                        <input type="radio" name="metodo" value="<?= htmlspecialchars($m) ?>" <?= $i === 0 ? 'checked' : '' ?> required>
-                        <?= htmlspecialchars($m) ?>
-                    </label>
-                <?php endforeach; ?>
-            </div>
+            <?php include __DIR__ . '/../partials/pago_campos.php'; ?>
             <div class="form-acciones">
                 <button type="submit" class="btn btn-primary">Pagar · $<?= number_format($total, 2) ?></button>
             </div>

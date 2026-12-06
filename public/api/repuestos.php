@@ -8,7 +8,7 @@
  *   GET    api/repuestos.php            -> lista todos los repuestos
  *   GET    api/repuestos.php?id=1       -> un repuesto puntual
  *   POST   api/repuestos.php            -> crea un repuesto
- *   PUT    api/repuestos.php?id=1       -> actualiza un repuesto (o solo el stock)
+ *   PUT    api/repuestos.php?id=1       -> actualiza nombre y/o precio (el stock se calcula por movimientos)
  *   DELETE api/repuestos.php?id=1       -> elimina un repuesto
  *
  * Seguridad:
@@ -24,6 +24,7 @@ require_once __DIR__ . '/../../app/core/Auth.php';
 require_once __DIR__ . '/../../app/core/Csrf.php';
 require_once __DIR__ . '/../../app/core/Config.php';
 require_once __DIR__ . '/../../app/core/Mantenimiento.php';
+require_once __DIR__ . '/../../app/models/InventarioRepository.php';
 require_once __DIR__ . '/../../app/models/RepuestoRepository.php';
 
 use App\Core\Auth;
@@ -60,15 +61,17 @@ if (in_array($metodo, ['POST', 'PUT', 'DELETE'], true)) {
     }
 }
 
-// 3) Autorización: crear/eliminar repuestos completos es solo-Admin (igual
-// que en la página normal). Ajustar el stock (PUT) queda abierto a
-// cualquier usuario autenticado, porque un Mecánico sí necesita descontar
-// repuestos que usa en una reparación.
-if (in_array($metodo, ['POST', 'DELETE'], true)) {
+// 3) Autorización: igual que en la página normal. Crear y editar repuestos: Admin o
+// Recepción. Eliminar: solo Admin. Consultar (GET): cualquier usuario del taller.
+if (in_array($metodo, ['POST', 'PUT', 'DELETE'], true)) {
     $rolActual = Auth::usuario()['rol'] ?? '';
-    if ($rolActual !== 'Admin') {
-        responder(403, ['error' => 'Solo un administrador puede crear o eliminar repuestos.']);
+    $permitidos = $metodo === 'DELETE' ? ['Admin'] : ['Admin', 'Recepcion'];
+    if (!in_array($rolActual, $permitidos, true)) {
+        responder(403, ['error' => 'No tienes permiso para esta operación sobre repuestos.']);
     }
+}
+if (($_SERVER['REQUEST_METHOD'] === 'GET') && (Auth::usuario()['rol'] ?? '') === 'Cliente') {
+    responder(403, ['error' => 'No tienes permiso para consultar el inventario.']);
 }
 
 $repositorio = new RepuestoRepository();
@@ -96,7 +99,7 @@ switch ($metodo) {
             responder(400, ['error' => 'Datos incompletos: nombre y precioUnitario son obligatorios.']);
         }
 
-        $nuevoId = $repositorio->crear($nombre, $precio, $stock);
+        $nuevoId = $repositorio->crear($nombre, $precio, max(0, $stock), Auth::usuario()['id'] ?? null);
         responder(201, ['data' => $repositorio->buscarPorId($nuevoId)]);
         break;
 
@@ -111,17 +114,19 @@ switch ($metodo) {
 
         $body = json_decode(file_get_contents('php://input'), true) ?? [];
 
-        // Permite actualizar solo el stock (ajuste rápido desde el listado)
-        // o el repuesto completo (nombre + precio + stock).
+        // Solo nombre y precio. El stock ya NO se edita a mano por la API: se calcula con los
+        // movimientos de inventario (compras recibidas, uso en órdenes, ajustes con motivo).
+        if (array_key_exists('stock', $body)) {
+            responder(400, ['error' => 'El stock no se puede editar directamente: registra una compra o un ajuste de inventario.']);
+        }
         $nombre = array_key_exists('nombre', $body) ? trim($body['nombre']) : $existente['NombreRepuesto'];
         $precio = array_key_exists('precioUnitario', $body) ? (float) $body['precioUnitario'] : (float) $existente['PrecioUnitario'];
-        $stock  = array_key_exists('stock', $body) ? (int) $body['stock'] : (int) $existente['Stock'];
 
-        if ($nombre === '' || $precio < 0 || $stock < 0) {
+        if ($nombre === '' || $precio < 0) {
             responder(400, ['error' => 'Datos inválidos.']);
         }
 
-        $repositorio->actualizar($id, $nombre, $precio, $stock);
+        $repositorio->actualizar($id, $nombre, $precio);
         responder(200, ['data' => $repositorio->buscarPorId($id)]);
         break;
 

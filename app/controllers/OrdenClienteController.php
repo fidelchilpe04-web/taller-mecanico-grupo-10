@@ -4,6 +4,7 @@ namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Core\Csrf;
+use App\Core\PagoSimulado;
 use App\Models\ClienteRepository;
 use App\Models\OrdenRepuestoRepository;
 use App\Models\OrdenTrabajoRepository;
@@ -65,9 +66,20 @@ class OrdenClienteController
 
         $idOrden = (int) ($_POST['idOrden'] ?? 0);
 
+        $metodo = (string) ($_POST['metodo'] ?? '');
+        // Solo se revisa el FORMATO de los datos de pago (simulado); no se guardan.
+        [$errorPago, $comprobante] = in_array($metodo, PedidoRepository::METODOS_ORDEN, true)
+            ? PagoSimulado::validar($metodo, $_POST)
+            : ['Elige un método de pago.', null];
+        if ($errorPago !== null) {
+            Auth::flash('error', $errorPago);
+            header('Location: index.php?ruta=cliente/orden&id=' . $idOrden);
+            exit;
+        }
+
         try {
-            $idPedido = $this->pedidos->pagarOrden((int) $cliente['IdCliente'], $idOrden, $_POST['metodo'] ?? '');
-            Auth::flash('ok', '¡Pago realizado! (simulación: no se hizo ningún cobro real)');
+            $idPedido = $this->pedidos->pagarOrden((int) $cliente['IdCliente'], $idOrden, $metodo, $comprobante);
+            Auth::flash('ok', '¡Pago aprobado! (simulación: no se hizo ningún cobro real)');
             header('Location: index.php?ruta=cliente/pedido&id=' . $idPedido);
             exit;
         } catch (\RuntimeException $e) {

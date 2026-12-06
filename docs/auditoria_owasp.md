@@ -1,5 +1,5 @@
 # Auditoría de Seguridad — OWASP Top 10 (2021)
-### Taller Mecánico — Grupo 8 · Rol: Seguridad y API REST
+### Taller Mecánico — Grupo 10 · Rol: Seguridad y API REST
 
 Checklist de las 10 categorías de OWASP aplicadas (o descartadas con motivo)
 en este proyecto. Pensado para pegarse directamente en la sección de

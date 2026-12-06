@@ -191,23 +191,21 @@ class OrdenTrabajoRepository
                 'INSERT INTO DetallesRepuestosOrden (IdOrden, IdRepuesto, Cantidad, PrecioAplicado)
                  VALUES (:idOrden, :idRepuesto, :cantidad, :precio)'
             );
-            $stmtStock = $this->db->prepare(
-                'UPDATE Repuestos SET Stock = Stock - :cantidad
-                 WHERE IdRepuesto = :idRepuesto AND Stock >= :cantidadMinima'
-            );
+            $inventario = new InventarioRepository();
 
             foreach ($repuestosUsados as $r) {
                 $stmtDetalle->execute([
                     ':idOrden' => $idOrden, ':idRepuesto' => $r['IdRepuesto'],
                     ':cantidad' => $r['Cantidad'], ':precio' => $r['PrecioAplicado'],
                 ]);
-                $stmtStock->execute([
-                    ':cantidad' => $r['Cantidad'], ':idRepuesto' => $r['IdRepuesto'],
-                    ':cantidadMinima' => $r['Cantidad'],
-                ]);
-                if ($stmtStock->rowCount() === 0) {
+                $repuesto = $inventario->bloquearRepuesto((int) $r['IdRepuesto']);
+                if (!$repuesto || $repuesto['Stock'] < (int) $r['Cantidad']) {
                     throw new \RuntimeException('Stock insuficiente para el repuesto ID ' . $r['IdRepuesto']);
                 }
+                $inventario->registrar(
+                    (int) $r['IdRepuesto'], 'Consumo', -(int) $r['Cantidad'], 'Usado en la orden #' . $idOrden,
+                    \App\Core\Auth::usuario()['id'] ?? null, $idOrden
+                );
             }
 
             $this->db->commit();

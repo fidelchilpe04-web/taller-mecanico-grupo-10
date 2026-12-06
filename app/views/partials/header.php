@@ -47,6 +47,11 @@ $usuarioActual = Auth::usuario();
                 </li>
                 <?php if ($usuarioActual && in_array($usuarioActual['rol'], ['Admin', 'Recepcion'], true)): ?>
                 <li>
+                    <a href="index.php?ruta=compras" class="nav-link <?= (str_contains($r, 'compra') || str_contains($r, 'proveedor')) ? 'active' : '' ?>">
+                        🚚 Compras
+                    </a>
+                </li>
+                <li>
                     <a href="index.php?ruta=promociones" class="nav-link <?= str_contains($r, 'promocion') ? 'active' : '' ?>">
                         🏷️ Promociones
                     </a>

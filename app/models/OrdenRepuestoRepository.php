@@ -59,9 +59,8 @@ class OrdenRepuestoRepository
             $this->db->beginTransaction();
             $this->exigirEditable($idOrden);
 
-            $stmt = $this->db->prepare('SELECT * FROM Repuestos WHERE IdRepuesto = :id FOR UPDATE');
-            $stmt->execute([':id' => $idRepuesto]);
-            $repuesto = $stmt->fetch();
+            $inventario = new InventarioRepository();
+            $repuesto = $inventario->bloquearRepuesto($idRepuesto);
             if (!$repuesto) {
                 throw new \RuntimeException('El repuesto no existe.');
             }
@@ -71,11 +70,10 @@ class OrdenRepuestoRepository
                 );
             }
 
-            $stmt = $this->db->prepare('UPDATE Repuestos SET Stock = Stock - :c WHERE IdRepuesto = :id AND Stock >= :c2');
-            $stmt->execute([':c' => $cantidad, ':id' => $idRepuesto, ':c2' => $cantidad]);
-            if ($stmt->rowCount() === 0) {
-                throw new \RuntimeException('Stock insuficiente de «' . $repuesto['NombreRepuesto'] . '».');
-            }
+            $inventario->registrar(
+                $idRepuesto, 'Consumo', -$cantidad, 'Usado en la orden #' . $idOrden,
+                \App\Core\Auth::usuario()['id'] ?? null, $idOrden
+            );
 
             // Si ya hay una línea del mismo repuesto al MISMO precio, se suma; si el precio cambió, línea nueva.
             $precio = number_format((float) $repuesto['PrecioUnitario'], 2, '.', '');
@@ -125,8 +123,12 @@ class OrdenRepuestoRepository
                 throw new \RuntimeException('Ese repuesto no está en la orden.');
             }
 
-            $stmt = $this->db->prepare('UPDATE Repuestos SET Stock = Stock + :c WHERE IdRepuesto = :r');
-            $stmt->execute([':c' => (int) $linea['Cantidad'], ':r' => (int) $linea['IdRepuesto']]);
+            $inventario = new InventarioRepository();
+            $inventario->bloquearRepuesto((int) $linea['IdRepuesto']);
+            $inventario->registrar(
+                (int) $linea['IdRepuesto'], 'Devolucion', (int) $linea['Cantidad'], 'Quitado de la orden #' . $idOrden,
+                \App\Core\Auth::usuario()['id'] ?? null, $idOrden
+            );
 
             $stmt = $this->db->prepare('DELETE FROM DetallesRepuestosOrden WHERE IdDetalle = :d');
             $stmt->execute([':d' => $idDetalle]);

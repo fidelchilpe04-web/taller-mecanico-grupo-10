@@ -19,7 +19,7 @@
                     <td><?= htmlspecialchars(date('d/m/Y', strtotime($p['FechaPedido']))) ?></td>
                     <td><?= (int) $p['Items'] ?></td>
                     <td><?= htmlspecialchars($p['MetodoPago']) ?></td>
-                    <td><?= htmlspecialchars($p['Estado']) ?></td>
+                    <td><span class="ficha-estado <?= $p['Estado'] === 'Cancelado' ? 'est-vencida' : ($p['Estado'] === 'Pendiente de pago' ? 'est-ingresado' : 'est-reparado') ?>"><?= htmlspecialchars($p['Estado']) ?></span></td>
                     <td style="text-align:right;">$<?= number_format((float) $p['Total'], 2) ?></td>
                     <td><a href="index.php?ruta=cliente/pedido&id=<?= (int) $p['IdPedido'] ?>" class="btn btn-secondary" style="padding:6px 12px; font-size:.8rem;">Ver</a></td>
                 </tr>

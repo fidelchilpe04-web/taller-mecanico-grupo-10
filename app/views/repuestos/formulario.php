@@ -37,12 +37,19 @@ $csrfToken = (session_status() === PHP_SESSION_ACTIVE && isset($_SESSION['csrf_t
                    value="<?= $esEditar ? htmlspecialchars($repuesto['PrecioUnitario']) : '' ?>">
         </div>
 
-        <!-- Campo Cantidad / Stock -->
+        <?php if (!$esEditar): ?>
+        <!-- Solo al crear: queda como el primer movimiento de inventario del repuesto. -->
         <div class="form-group">
-            <label class="form-label">Cantidad Inicial en Stock</label>
-            <input type="number" name="stock" class="form-control" min="0" placeholder="0" required 
-                   value="<?= $esEditar ? htmlspecialchars($repuesto['Stock']) : '' ?>">
+            <label class="form-label">Cantidad inicial en stock</label>
+            <input type="number" name="stock" class="form-control" min="0" placeholder="0" required value="0">
+            <small style="color: var(--text-muted); font-size:.8rem;">Después, el stock sube con las compras recibidas y baja al usarse en órdenes.</small>
         </div>
+        <?php else: ?>
+        <p style="color: var(--text-muted); font-size:.85rem; margin-bottom:16px;">
+            Stock actual: <strong><?= (int) $repuesto['Stock'] ?></strong>. Para cambiarlo registra una compra o, si es una corrección,
+            un ajuste desde <a href="index.php?ruta=repuestos/movimientos&id=<?= (int) $repuesto['IdRepuesto'] ?>">Movimientos</a>.
+        </p>
+        <?php endif; ?>
 
         <!-- Botones de Control -->
         <div class="form-acciones">

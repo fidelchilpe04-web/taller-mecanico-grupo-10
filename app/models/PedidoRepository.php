@@ -17,6 +17,8 @@ use PDO;
 class PedidoRepository
 {
     public const METODOS = ['Tarjeta (simulado)', 'Transferencia (simulado)', 'Pago en el taller'];
+    public const ESTADO_PENDIENTE = 'Pendiente de pago';
+    public const ESTADO_CANCELADO = 'Cancelado';
 
     /** Para pagar una ORDEN (fuera de promociones) solo hay pagos inmediatos simulados. */
     public const METODOS_ORDEN = ['Tarjeta (simulado)', 'Transferencia (simulado)'];
@@ -33,7 +35,7 @@ class PedidoRepository
      * @return int IdPedido
      * @throws \RuntimeException con mensaje apto para mostrar al cliente
      */
-    public function crearDesdeCarrito(int $idCliente, int $idVehiculo, array $idsPromo, string $metodo, string $hoy): int
+    public function crearDesdeCarrito(int $idCliente, int $idVehiculo, array $idsPromo, string $metodo, string $hoy, ?string $comprobante = null): int
     {
         $idsPromo = array_values(array_unique(array_map('intval', $idsPromo)));
         if (!$idsPromo) {
@@ -83,12 +85,12 @@ class PedidoRepository
             $referencia = 'PED-' . strtoupper(bin2hex(random_bytes(4)));
 
             $stmt = $this->db->prepare(
-                'INSERT INTO Pedidos (IdCliente, Total, MetodoPago, Estado, CodigoReferencia)
-                 VALUES (:cli, :total, :metodo, :estado, :ref)'
+                'INSERT INTO Pedidos (IdCliente, Total, MetodoPago, Estado, CodigoReferencia, Comprobante)
+                 VALUES (:cli, :total, :metodo, :estado, :ref, :comp)'
             );
             $stmt->execute([
                 ':cli' => $idCliente, ':total' => number_format($total, 2, '.', ''),
-                ':metodo' => $metodo, ':estado' => $estado, ':ref' => $referencia,
+                ':metodo' => $metodo, ':estado' => $estado, ':ref' => $referencia, ':comp' => $comprobante,
             ]);
             $idPedido = (int) $this->db->lastInsertId();
 
@@ -134,7 +136,7 @@ class PedidoRepository
      * El monto se calcula aquí, con datos de la BD, nunca desde el navegador.
      * @throws \RuntimeException con mensaje apto para el cliente
      */
-    public function pagarOrden(int $idCliente, int $idOrden, string $metodo): int
+    public function pagarOrden(int $idCliente, int $idOrden, string $metodo, ?string $comprobante = null): int
     {
         if (!in_array($metodo, self::METODOS_ORDEN, true)) {
             throw new \RuntimeException('Elige un método de pago.');
@@ -175,12 +177,12 @@ class PedidoRepository
 
             $referencia = 'PED-' . strtoupper(bin2hex(random_bytes(4)));
             $stmt = $this->db->prepare(
-                "INSERT INTO Pedidos (IdCliente, Total, MetodoPago, Estado, CodigoReferencia)
-                 VALUES (:cli, :total, :metodo, 'Pagado (simulado)', :ref)"
+                "INSERT INTO Pedidos (IdCliente, Total, MetodoPago, Estado, CodigoReferencia, Comprobante)
+                 VALUES (:cli, :total, :metodo, 'Pagado (simulado)', :ref, :comp)"
             );
             $stmt->execute([
                 ':cli' => $idCliente, ':total' => number_format($total, 2, '.', ''),
-                ':metodo' => $metodo, ':ref' => $referencia,
+                ':metodo' => $metodo, ':ref' => $referencia, ':comp' => $comprobante,
             ]);
             $idPedido = (int) $this->db->lastInsertId();
 
@@ -195,6 +197,68 @@ class PedidoRepository
 
             $this->db->commit();
             return $idPedido;
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * El cliente cancela un pedido que todavía NO pagó (eligió «Pago en el taller»).
+     * Se devuelven los cupos de las promociones y se retiran las órdenes de trabajo que el
+     * taller aún no empezó (estado «Ingresado», sin repuestos). Si el taller ya trabajó en
+     * alguna, el pedido no se puede cancelar desde aquí.
+     * @throws \RuntimeException con mensaje apto para el cliente
+     */
+    public function cancelar(int $idPedido, int $idCliente): void
+    {
+        try {
+            $this->db->beginTransaction();
+
+            $stmt = $this->db->prepare('SELECT Estado FROM Pedidos WHERE IdPedido = :p AND IdCliente = :c FOR UPDATE');
+            $stmt->execute([':p' => $idPedido, ':c' => $idCliente]);
+            $estado = $stmt->fetchColumn();
+            if ($estado === false) {
+                throw new \RuntimeException('El pedido no existe.');
+            }
+            if ($estado !== self::ESTADO_PENDIENTE) {
+                throw new \RuntimeException($estado === self::ESTADO_CANCELADO
+                    ? 'Este pedido ya estaba cancelado.'
+                    : 'Solo se puede cancelar un pedido antes de pagarlo.');
+            }
+
+            $stmt = $this->db->prepare(
+                'SELECT d.IdDetalle, d.IdPromocion, d.IdOrden, o.Estado AS EstadoOrden,
+                        (SELECT COUNT(*) FROM DetallesRepuestosOrden r WHERE r.IdOrden = d.IdOrden) AS Repuestos
+                 FROM PedidoDetalles d LEFT JOIN OrdenesTrabajo o ON d.IdOrden = o.IdOrden
+                 WHERE d.IdPedido = :p FOR UPDATE'
+            );
+            $stmt->execute([':p' => $idPedido]);
+            $detalles = $stmt->fetchAll();
+
+            foreach ($detalles as $d) {
+                if ($d['IdOrden'] !== null && ($d['EstadoOrden'] !== 'Ingresado' || (int) $d['Repuestos'] > 0)) {
+                    throw new \RuntimeException('El taller ya comenzó a trabajar en este servicio, así que no se puede cancelar desde aquí. Comunícate con el taller.');
+                }
+            }
+
+            $cupo = $this->db->prepare('UPDATE Promociones SET Cupos = Cupos + 1 WHERE IdPromocion = :id AND Cupos IS NOT NULL');
+            $borrar = $this->db->prepare('DELETE FROM OrdenesTrabajo WHERE IdOrden = :id');
+            foreach ($detalles as $d) {
+                if ($d['IdPromocion'] !== null) {
+                    $cupo->execute([':id' => $d['IdPromocion']]);
+                }
+                if ($d['IdOrden'] !== null) {
+                    $borrar->execute([':id' => $d['IdOrden']]);
+                }
+            }
+
+            $stmt = $this->db->prepare('UPDATE Pedidos SET Estado = :e WHERE IdPedido = :p');
+            $stmt->execute([':e' => self::ESTADO_CANCELADO, ':p' => $idPedido]);
+
+            $this->db->commit();
         } catch (\Throwable $e) {
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();

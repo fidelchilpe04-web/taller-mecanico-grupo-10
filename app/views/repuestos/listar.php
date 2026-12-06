@@ -9,16 +9,21 @@ $umbralMinimo = 5;
 
 $csrfToken = Csrf::token();
 
-// Registrar/Editar/Eliminar repuestos completos: solo Admin.
-// Ajustar el stock con los botones +/- (vía API REST): cualquier usuario
-// autenticado, porque un Mecánico sí necesita descontar lo que usa.
-$esAdmin = (Auth::usuario()['rol'] ?? '') === 'Admin';
+// Registrar y editar repuestos: Admin y Recepción. Eliminar y ajustar el stock a mano: solo Admin.
+// El stock NO se edita con botones: se calcula con los movimientos (compras recibidas,
+// uso en órdenes, ajustes con motivo). Cada repuesto tiene su historial en «Movimientos».
+$rol = Auth::usuario()['rol'] ?? '';
+$esAdmin = $rol === 'Admin';
+$puedeGestionar = in_array($rol, ['Admin', 'Recepcion'], true);
 ?>
 
 <div class="header-seccion">
     <h2 class="titulo-seccion">Inventario de Repuestos</h2>
-    <?php if ($esAdmin): ?>
-        <a href="index.php?ruta=repuestos/crear" class="btn btn-primary">+ Agregar Repuesto</a>
+    <?php if ($puedeGestionar): ?>
+        <div style="display:flex; gap:8px;">
+            <a href="index.php?ruta=compras" class="btn btn-secondary">Compras a proveedores</a>
+            <a href="index.php?ruta=repuestos/crear" class="btn btn-primary">+ Agregar Repuesto</a>
+        </div>
     <?php endif; ?>
 </div>
 
@@ -32,13 +37,13 @@ $esAdmin = (Auth::usuario()['rol'] ?? '') === 'Admin';
                     <th>Precio Unitario</th>
                     <th>Stock Disponible</th>
                     <th>Estado Stock</th>
-                    <?php if ($esAdmin): ?><th>Acciones</th><?php endif; ?>
+                    <th>Acciones</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (empty($repuestos)): ?>
                     <tr>
-                        <td colspan="<?= $esAdmin ? 6 : 5 ?>" style="text-align: center; color: var(--text-muted)">
+                        <td colspan="6" style="text-align: center; color: var(--text-muted)">
                             No hay repuestos registrados en almacén.
                         </td>
                     </tr>
@@ -74,41 +79,30 @@ $esAdmin = (Auth::usuario()['rol'] ?? '') === 'Admin';
                             </td>
                             <!-- Celda dinámica con color según el nivel de urgencia -->
                             <td style="font-weight: 700; color: <?= $colorTexto ?>;">
-                                <!-- Ajuste rápido de stock: consume la API REST (api/repuestos.php)
-                                     desde JavaScript con Fetch, sin recargar la página. Visible para
-                                     cualquier usuario autenticado (Admin o Mecánico). -->
-                                <div class="ajuste-stock" data-id="<?= (int) $r['IdRepuesto'] ?>" data-umbral="<?= (int) $umbralMinimo ?>" style="display:flex; align-items:center; gap:8px;">
-                                    <button type="button" class="btn btn-secondary btn-stock-menos" style="padding: 2px 10px; font-size:.9rem;">−</button>
-                                    <span class="valor-stock"><?= htmlspecialchars($r['Stock']) ?></span> unidades
-                                    <button type="button" class="btn btn-secondary btn-stock-mas" style="padding: 2px 10px; font-size:.9rem;">+</button>
-                                </div>
+                                <?= (int) $r['Stock'] ?> unidades
                             </td>
                             <td>
                                 <!-- Etiqueta semántica con background alfa adaptativo -->
-                                <span id="badge-stock-<?= (int) $r['IdRepuesto'] ?>" class="ficha-estado badge-stock" style="background: <?= $colorFondo ?>; color: <?= $colorTexto ?>">
+                                <span class="ficha-estado badge-stock" style="background: <?= $colorFondo ?>; color: <?= $colorTexto ?>">
                                     <?= $etiquetasStock[$nivelStock] ?>
                                 </span>
                             </td>
-                            <?php if ($esAdmin): ?>
                             <td>
-                                <div style="display: flex; gap: 8px">
-                                    <a href="index.php?ruta=repuestos/editar&id=<?= (int) $r['IdRepuesto'] ?>" 
-                                       class="btn btn-secondary" 
-                                       style="padding: 6px 12px; font-size: .8rem">
-                                        Editar
-                                    </a>
+                                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                    <a href="index.php?ruta=repuestos/movimientos&id=<?= (int) $r['IdRepuesto'] ?>" class="btn btn-secondary" style="padding: 6px 12px; font-size: .8rem">Movimientos</a>
+                                    <?php if ($puedeGestionar): ?>
+                                    <a href="index.php?ruta=repuestos/editar&id=<?= (int) $r['IdRepuesto'] ?>" class="btn btn-secondary" style="padding: 6px 12px; font-size: .8rem">Editar</a>
+                                    <?php endif; ?>
+                                    <?php if ($esAdmin): ?>
                                     <form method="POST" action="index.php?ruta=repuestos/eliminar"
-                                          onsubmit="return confirm('¿Eliminar el repuesto \'<?= htmlspecialchars(addslashes($r['NombreRepuesto'])) ?>\'?');"
-                                          style="display: inline">
+                                          onsubmit="return confirm('¿Eliminar el repuesto \'<?= htmlspecialchars(addslashes($r['NombreRepuesto'])) ?>\'?');" style="display: inline">
                                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
                                         <input type="hidden" name="id" value="<?= (int) $r['IdRepuesto'] ?>">
-                                        <button type="submit" class="btn btn-danger" style="padding: 6px 12px; font-size: .8rem">
-                                            Eliminar
-                                        </button>
+                                        <button type="submit" class="btn btn-danger" style="padding: 6px 12px; font-size: .8rem">Eliminar</button>
                                     </form>
+                                    <?php endif; ?>
                                 </div>
                             </td>
-                            <?php endif; ?>
                         </tr>
                     <?php endforeach; ?>
                 <?php endif; ?>

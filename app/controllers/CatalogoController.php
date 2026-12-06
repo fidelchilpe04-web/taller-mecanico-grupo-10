@@ -4,6 +4,7 @@ namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Core\Csrf;
+use App\Core\PagoSimulado;
 use App\Models\ClienteRepository;
 use App\Models\PedidoRepository;
 use App\Models\PromocionRepository;
@@ -182,13 +183,24 @@ class CatalogoController
             } elseif (!in_array($metodo, PedidoRepository::METODOS, true)) {
                 $error = 'Elige un método de pago.';
             } else {
+                // Solo se revisa el FORMATO de los datos de pago (simulado); no se guardan.
+                [$errorPago, $comprobante] = PagoSimulado::validar($metodo, $_POST);
+                $error = $errorPago;
+            }
+
+            if ($error === null) {
                 try {
                     $idPedido = $this->pedidos->crearDesdeCarrito(
-                        (int) $cliente['IdCliente'], $idVehiculo, $this->idsCarrito(), $metodo, date('Y-m-d')
+                        (int) $cliente['IdCliente'], $idVehiculo, $this->idsCarrito(), $metodo, date('Y-m-d'), $comprobante
                     );
                     $_SESSION['carrito'] = [];
-                    Auth::flash('ok', '¡Compra realizada! (simulación: no se hizo ningún cobro real)');
-                    header('Location: index.php?ruta=cliente/pedido&id=' . $idPedido);
+                    if ($metodo === PedidoRepository::METODOS[2]) {
+                        Auth::flash('ok', '¡Pedido registrado! Imprime tu orden de pago y llévala al taller.');
+                        header('Location: index.php?ruta=cliente/pedido&id=' . $idPedido . '&imprimir=1');
+                    } else {
+                        Auth::flash('ok', '¡Pago aprobado! (simulación: no se hizo ningún cobro real)');
+                        header('Location: index.php?ruta=cliente/pedido&id=' . $idPedido);
+                    }
                     exit;
                 } catch (\RuntimeException $e) {
                     // Mensajes pensados para el cliente (promoción agotada, vencida, etc.)
@@ -211,6 +223,7 @@ class CatalogoController
             'total'     => $this->sumar($items),
             'vehiculos' => $misVehiculos,
             'metodos'   => PedidoRepository::METODOS,
+            'metodoElegido' => $_POST['metodo'] ?? PedidoRepository::METODOS[0],
             'error'     => $error,
             'csrfToken' => Csrf::token(),
         ]);
@@ -235,8 +248,32 @@ class CatalogoController
 
         $this->renderizar('clientes/pedido', [
             'pedido'   => $pedido,
+            'cliente'  => $cliente,
+            'csrfToken' => Csrf::token(),
+            'imprimir' => !empty($_GET['imprimir']) && $pedido['Estado'] === PedidoRepository::ESTADO_PENDIENTE,
             'detalles' => $this->pedidos->detalles((int) $pedido['IdPedido']),
         ]);
+    }
+
+    /** El cliente cancela un pedido que todavía no pagó (pago en el taller). */
+    public function cancelarPedido(): void
+    {
+        $cliente = $this->clienteActual();
+        $this->exigirPost();
+        $id = (int) ($_POST['id'] ?? 0);
+
+        try {
+            $this->pedidos->cancelar($id, (int) $cliente['IdCliente']);
+            Auth::flash('ok', 'Pedido cancelado. Los cupos de las promociones quedaron liberados.');
+        } catch (\RuntimeException $e) {
+            Auth::flash('error', $e->getMessage());
+        } catch (\PDOException $e) {
+            error_log('Error al cancelar pedido: ' . $e->getMessage());
+            Auth::flash('error', 'No pudimos cancelar el pedido. Inténtalo de nuevo.');
+        }
+
+        header('Location: index.php?ruta=cliente/pedido&id=' . $id);
+        exit;
     }
 
     // ----------------------------------------------------------------

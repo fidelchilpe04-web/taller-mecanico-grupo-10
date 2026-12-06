@@ -15,11 +15,15 @@ require_once __DIR__ . '/../app/core/Auth.php';
 require_once __DIR__ . '/../app/core/Config.php';
 require_once __DIR__ . '/../app/core/Mailer.php';
 require_once __DIR__ . '/../app/core/Mantenimiento.php';
+require_once __DIR__ . '/../app/core/PagoSimulado.php';
 require_once __DIR__ . '/../app/models/Vehiculo.php';
 require_once __DIR__ . '/../app/models/VehiculoRepository.php';
 require_once __DIR__ . '/../app/models/OrdenTrabajoRepository.php';
 require_once __DIR__ . '/../app/models/MecanicoRepository.php';
+require_once __DIR__ . '/../app/models/InventarioRepository.php';
 require_once __DIR__ . '/../app/models/RepuestoRepository.php';
+require_once __DIR__ . '/../app/models/ProveedorRepository.php';
+require_once __DIR__ . '/../app/models/OrdenCompraRepository.php';
 require_once __DIR__ . '/../app/models/UsuarioRepository.php';
 require_once __DIR__ . '/../app/models/ClienteRepository.php';
 require_once __DIR__ . '/../app/models/CodigoVerificacionRepository.php';
@@ -30,6 +34,8 @@ require_once __DIR__ . '/../app/models/OrdenRepuestoRepository.php';
 require_once __DIR__ . '/../app/controllers/VehiculoController.php';
 require_once __DIR__ . '/../app/controllers/OrdenTrabajoController.php';
 require_once __DIR__ . '/../app/controllers/RepuestoController.php';
+require_once __DIR__ . '/../app/controllers/ProveedorController.php';
+require_once __DIR__ . '/../app/controllers/OrdenCompraController.php';
 require_once __DIR__ . '/../app/controllers/MecanicoController.php';
 require_once __DIR__ . '/../app/controllers/AuthController.php';
 require_once __DIR__ . '/../app/controllers/ClienteController.php';
@@ -53,6 +59,8 @@ use App\Controllers\VerificacionController;
 use App\Controllers\PromocionController;
 use App\Controllers\CatalogoController;
 use App\Controllers\CuentaController;
+use App\Controllers\ProveedorController;
+use App\Controllers\OrdenCompraController;
 use App\Controllers\OrdenRepuestoController;
 use App\Controllers\OrdenClienteController;
 
@@ -89,6 +97,16 @@ $rutas = [
     'cuenta/correo'             => [CuentaController::class, 'cambiarCorreo'],
     'cuenta/correo/confirmar'   => [CuentaController::class, 'confirmarCorreoNuevo'],
     'cuenta/verificar-correo'   => [CuentaController::class, 'verificarMiCorreo'],
+    'repuestos/movimientos'     => [RepuestoController::class, 'movimientos'],
+    'proveedores'               => [ProveedorController::class, 'listar'],
+    'proveedores/crear'         => [ProveedorController::class, 'crear'],
+    'proveedores/editar'        => [ProveedorController::class, 'editar'],
+    'proveedores/estado'        => [ProveedorController::class, 'estado'],
+    'compras'                   => [OrdenCompraController::class, 'listar'],
+    'compras/crear'             => [OrdenCompraController::class, 'crear'],
+    'compras/ver'               => [OrdenCompraController::class, 'ver'],
+    'compras/recibir'           => [OrdenCompraController::class, 'recibir'],
+    'compras/cancelar'          => [OrdenCompraController::class, 'cancelar'],
     'tienda'                    => [CatalogoController::class, 'publico'], // inicio público: catálogo de promociones
     'auth/verificar-correo'      => [VerificacionController::class, 'verificarCorreo'],
     'auth/reenviar-codigo'       => [VerificacionController::class, 'reenviar'],
@@ -104,9 +122,11 @@ $rutas = [
     'cliente/carrito'           => [CatalogoController::class, 'carrito'],
     'cliente/carrito/agregar'   => [CatalogoController::class, 'agregar'],
     'cliente/carrito/quitar'    => [CatalogoController::class, 'quitar'],
+    'cliente/pedido/cancelar'   => [CatalogoController::class, 'cancelarPedido'],
     'cliente/checkout'          => [CatalogoController::class, 'checkout'],
     'cliente/pedidos'           => [CatalogoController::class, 'pedidos'],
     'cliente/pedido'            => [CatalogoController::class, 'pedido'],
+    'cliente/pedido/cancelar'   => [CatalogoController::class, 'cancelarPedido'],
     'cliente/orden'             => [OrdenClienteController::class, 'detalle'], // costos de una solicitud
     'cliente/orden/pagar'       => [OrdenClienteController::class, 'pagar'],   // pago simulado fuera de promociones
     'clientes'                   => [ClienteController::class, 'listarAdmin'],
@@ -188,7 +208,7 @@ $rutasSoloAdmin = [
 
     'ordenes/editar', 'ordenes/eliminar',
 
-    'repuestos/crear', 'repuestos/editar', 'repuestos/eliminar',
+    'repuestos/eliminar',
 
     'mecanicos', 'mecanicos/crear', 'mecanicos/editar', 'mecanicos/eliminar',
 
@@ -204,6 +224,12 @@ $rutasAdminYRecepcion = [
     'ordenes/asignar',
     'ordenes/repuestos/agregar', 'ordenes/repuestos/quitar',
 
+    // Inventario: Recepción puede dar de alta repuestos y, si el Admin no está, pedir a un
+    // proveedor y RECIBIR la mercadería (eso sube el stock). Borrar repuestos sigue siendo solo Admin.
+    'repuestos/crear', 'repuestos/editar',
+    'proveedores', 'proveedores/crear', 'proveedores/editar', 'proveedores/estado',
+    'compras', 'compras/crear', 'compras/ver', 'compras/recibir', 'compras/cancelar',
+
     // Catálogo de promociones: crear, editar y pausar/activar (eliminar es solo Admin).
     'promociones', 'promociones/crear', 'promociones/editar', 'promociones/estado',
 ];
@@ -211,7 +237,7 @@ $rutasAdminYRecepcion = [
 // Catálogo, carrito y compras: exclusivos del rol Cliente.
 $rutasSoloCliente = [
     'cliente/catalogo', 'cliente/carrito', 'cliente/carrito/agregar', 'cliente/carrito/quitar',
-    'cliente/checkout', 'cliente/pedidos', 'cliente/pedido',
+    'cliente/checkout', 'cliente/pedidos', 'cliente/pedido', 'cliente/pedido/cancelar',
     'cliente/orden', 'cliente/orden/pagar',
 ];
 
@@ -238,7 +264,7 @@ if ($usuarioActual && $usuarioActual['rol'] === 'Cliente') {
         'cliente/vehiculos', 'cliente/vehiculos/crear',
         'cliente/ordenes', 'cliente/ordenes/crear',
         'cliente/catalogo', 'cliente/carrito', 'cliente/carrito/agregar', 'cliente/carrito/quitar',
-        'cliente/checkout', 'cliente/pedidos', 'cliente/pedido',
+        'cliente/checkout', 'cliente/pedidos', 'cliente/pedido', 'cliente/pedido/cancelar',
         'cliente/orden', 'cliente/orden/pagar',
         'tienda', 'auth/logout', 'auth/cambiar-password',
         'cuenta/correo', 'cuenta/correo/confirmar', 'cuenta/verificar-correo',

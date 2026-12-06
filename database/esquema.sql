@@ -1,6 +1,6 @@
 -- =========================================================
 -- Taller Mecánico - Esquema de Base de Datos
--- Grupo: 8
+-- Grupo: 10
 -- Rol: Líder de Base de Datos / Backend MVC
 -- =========================================================
 
@@ -54,8 +54,8 @@ CREATE TABLE Vehiculos (
 CREATE TABLE Repuestos (
     IdRepuesto     INT AUTO_INCREMENT PRIMARY KEY,
     NombreRepuesto VARCHAR(100) NOT NULL,
-    PrecioUnitario DECIMAL(10,2) NOT NULL,
-    Stock          INT NOT NULL DEFAULT 0
+    PrecioUnitario DECIMAL(10,2) NOT NULL
+    -- El stock NO se guarda aquí: se calcula sumando MovimientosInventario (tabla 12).
 );
 
 -- -------------------------------------------------------
@@ -173,6 +173,7 @@ CREATE TABLE Pedidos (
     MetodoPago       VARCHAR(40) NOT NULL,
     Estado           VARCHAR(30) NOT NULL,      -- 'Pagado (simulado)' | 'Pendiente de pago'
     CodigoReferencia VARCHAR(20) NOT NULL UNIQUE,
+    Comprobante      VARCHAR(30) NULL,          -- n.º de comprobante de la transferencia simulada
     FechaPedido      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (IdCliente) REFERENCES Clientes(IdCliente) ON DELETE CASCADE
 );
@@ -191,6 +192,68 @@ CREATE TABLE PedidoDetalles (
     FOREIGN KEY (IdOrden)     REFERENCES OrdenesTrabajo(IdOrden)       ON DELETE SET NULL
 );
 
+-- -------------------------------------------------------
+-- 12. INVENTARIO POR MOVIMIENTOS
+--    El stock de un repuesto = SUM(Cantidad) de sus movimientos. Nada lo edita a mano:
+--    entra por compras recibidas / stock inicial / ajustes (+) y sale por el uso en
+--    órdenes (−). Tipos: 'Inicial' | 'Compra' | 'Consumo' | 'Devolucion' | 'Ajuste'
+-- -------------------------------------------------------
+CREATE TABLE Proveedores (
+    IdProveedor INT AUTO_INCREMENT PRIMARY KEY,
+    Nombre      VARCHAR(100) NOT NULL,
+    Telefono    VARCHAR(15)  NULL,
+    Correo      VARCHAR(100) NULL,
+    Activo      TINYINT(1) NOT NULL DEFAULT 1,      -- se desactiva, no se borra
+    CreatedAt   TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Pedido de repuestos a un distribuidor. 'Pendiente' → 'Recibida' (al llegar la mercadería)
+-- o 'Cancelada'. Al recibirla se generan movimientos 'Compra' que suben el stock.
+CREATE TABLE OrdenesCompra (
+    IdOrdenCompra   INT AUTO_INCREMENT PRIMARY KEY,
+    IdProveedor     INT NOT NULL,
+    Estado          VARCHAR(20) NOT NULL DEFAULT 'Pendiente',
+    FechaPedido     DATE NOT NULL,
+    FechaRecepcion  DATETIME NULL,
+    IdUsuarioCrea   INT NULL,
+    IdUsuarioRecibe INT NULL,
+    Observaciones   VARCHAR(255) NULL,
+    CreatedAt       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (IdProveedor)     REFERENCES Proveedores(IdProveedor) ON DELETE RESTRICT,
+    FOREIGN KEY (IdUsuarioCrea)   REFERENCES Usuarios(IdUsuario)      ON DELETE SET NULL,
+    FOREIGN KEY (IdUsuarioRecibe) REFERENCES Usuarios(IdUsuario)      ON DELETE SET NULL
+);
+
+CREATE TABLE OrdenCompraDetalle (
+    IdDetalle        INT AUTO_INCREMENT PRIMARY KEY,
+    IdOrdenCompra    INT NOT NULL,
+    IdRepuesto       INT NOT NULL,
+    CantidadPedida   INT NOT NULL,
+    CantidadRecibida INT NOT NULL DEFAULT 0,
+    CostoUnitario    DECIMAL(10,2) NOT NULL DEFAULT 0,
+    CONSTRAINT chk_ocd_cantidad CHECK (CantidadPedida > 0 AND CantidadRecibida >= 0),
+    FOREIGN KEY (IdOrdenCompra) REFERENCES OrdenesCompra(IdOrdenCompra) ON DELETE CASCADE,
+    FOREIGN KEY (IdRepuesto)    REFERENCES Repuestos(IdRepuesto)        ON DELETE RESTRICT
+);
+
+CREATE TABLE MovimientosInventario (
+    IdMovimiento  INT AUTO_INCREMENT PRIMARY KEY,
+    IdRepuesto    INT NOT NULL,
+    Tipo          VARCHAR(20) NOT NULL,
+    Cantidad      INT NOT NULL,                     -- positivo = entra, negativo = sale
+    IdOrden       INT NULL,                         -- orden de trabajo que consumió / devolvió
+    IdOrdenCompra INT NULL,                         -- compra que lo trajo
+    IdUsuario     INT NULL,                         -- quién lo registró
+    Nota          VARCHAR(255) NULL,
+    CreatedAt     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_mov_cantidad CHECK (Cantidad <> 0),
+    INDEX idx_mov_repuesto (IdRepuesto),
+    FOREIGN KEY (IdRepuesto)    REFERENCES Repuestos(IdRepuesto)        ON DELETE CASCADE,
+    FOREIGN KEY (IdOrden)       REFERENCES OrdenesTrabajo(IdOrden)      ON DELETE SET NULL,
+    FOREIGN KEY (IdOrdenCompra) REFERENCES OrdenesCompra(IdOrdenCompra) ON DELETE SET NULL,
+    FOREIGN KEY (IdUsuario)     REFERENCES Usuarios(IdUsuario)          ON DELETE SET NULL
+);
+
 -- =========================================================
 -- SEMILLA MÍNIMA: solo el usuario Admin
 -- =========================================================
@@ -204,8 +267,9 @@ CREATE TABLE PedidoDetalles (
 -- PASO 1: genera un hash real:
 --   Abrimos cmd y pegamos cd C:\xampp\php luego ejecutamos:
 --   php -r "echo password_hash('TU_CLAVE_AQUI', PASSWORD_DEFAULT), PHP_EOL;"
--- PASO 2: pega el resultado exacto abajo debería quedar como el ejemplo (hash de 'admin123'):
+-- PASO 2: pega el resultado exacto abajo. El hash de ejemplo de abajo es el de 'admin123'
+--         (cámbiala apenas entres por primera vez, desde «Cambiar contraseña»):
 -- admin123 -> $2y$10$R7SHJ3.up23kbelOnekb2ugMydJrR/xC1m4/yfY7v8QbjqvAD4X0y
 
 INSERT INTO Usuarios (Nombre, Correo, Password, Rol, CorreoVerificado) VALUES
-('Administrador', 'fidel.chilpe04@gmail.com', '$2y$10$wi7pNbrBEo/EO.r2ZuKkUekhj70zmL3u4ZAbKhmiljHWukK1t75ga', 'Admin', 1);
+('Administrador', 'admin@taller.com', '$2y$10$R7SHJ3.up23kbelOnekb2ugMydJrR/xC1m4/yfY7v8QbjqvAD4X0y', 'Admin', 1);
