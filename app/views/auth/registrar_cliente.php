@@ -42,13 +42,24 @@ $csrfToken = Csrf::token();
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label">Nombre completo</label>
-                    <input type="text" name="nombre" class="form-control" required>
+                    <label class="form-label">Nombres</label>
+                    <input type="text" name="nombre" class="form-control" maxlength="80" required value="<?= htmlspecialchars($_POST['nombre'] ?? '') ?>">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Apellidos</label>
+                    <input type="text" name="apellido" class="form-control" maxlength="80" required value="<?= htmlspecialchars($_POST['apellido'] ?? '') ?>">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Cédula (10 dígitos)</label>
+                    <input type="text" name="cedula" class="form-control" inputmode="numeric" pattern="\d{10}" maxlength="10" required value="<?= htmlspecialchars($_POST['cedula'] ?? '') ?>">
+                    <small style="color:var(--text-muted); font-size:.8rem;">La usamos para tu factura.</small>
                 </div>
 
                 <div class="form-group">
                     <label class="form-label">Correo</label>
-                    <input type="email" name="correo" class="form-control" required>
+                    <input type="email" name="correo" class="form-control" required value="<?= htmlspecialchars($_POST['correo'] ?? '') ?>">
                 </div>
 
                 <div class="form-group">
@@ -63,7 +74,7 @@ $csrfToken = Csrf::token();
 
                 <div class="form-group">
                     <label class="form-label">Teléfono</label>
-                    <input type="tel" name="telefono" class="form-control" maxlength="10">
+                    <input type="tel" name="telefono" class="form-control" maxlength="10" inputmode="numeric" value="<?= htmlspecialchars($_POST['telefono'] ?? '') ?>">
                 </div>
 
                 <div class="form-group">

@@ -15,16 +15,33 @@ class RepuestoRepository
     }
 
     /** Todas las consultas traen «Stock», calculado con los movimientos (no es una columna). */
-    private const SELECT_CON_STOCK = 'SELECT r.*, %s AS Stock FROM Repuestos r';
+    private const SELECT_CON_STOCK = 'SELECT r.*, cat.Nombre AS Categoria, %s AS Stock FROM Repuestos r LEFT JOIN Categorias cat ON r.IdCategoria = cat.IdCategoria';
 
     private function select(): string
     {
         return sprintf(self::SELECT_CON_STOCK, InventarioRepository::sqlStock('r'));
     }
 
-    public function listarTodos(): array
+    /** Búsqueda opcional por nombre y filtro por categoría (0 = sin categoría). */
+    public function listarTodos(string $q = '', ?int $idCategoria = null): array
     {
-        return $this->db->query($this->select() . ' ORDER BY r.NombreRepuesto')->fetchAll();
+        $where = [];
+        $params = [];
+        if ($q !== '') {
+            $where[] = 'r.NombreRepuesto LIKE :q';
+            $params[':q'] = '%' . $q . '%';
+        }
+        if ($idCategoria !== null) {
+            if ($idCategoria === 0) {
+                $where[] = 'r.IdCategoria IS NULL';
+            } else {
+                $where[] = 'r.IdCategoria = :cat';
+                $params[':cat'] = $idCategoria;
+            }
+        }
+        $stmt = $this->db->prepare($this->select() . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . ' ORDER BY r.NombreRepuesto');
+        $stmt->execute($params);
+        return $stmt->fetchAll();
     }
 
     public function buscarPorId(int $id): ?array
@@ -36,12 +53,12 @@ class RepuestoRepository
     }
 
     /** El stock inicial no se guarda en el repuesto: queda como su primer movimiento. */
-    public function crear(string $nombre, float $precioUnitario, int $stock = 0, ?int $idUsuario = null): int
+    public function crear(string $nombre, float $precioUnitario, int $stock = 0, ?int $idUsuario = null, ?int $idCategoria = null): int
     {
         try {
             $this->db->beginTransaction();
-            $stmt = $this->db->prepare('INSERT INTO Repuestos (NombreRepuesto, PrecioUnitario) VALUES (:nombre, :precio)');
-            $stmt->execute([':nombre' => trim($nombre), ':precio' => $precioUnitario]);
+            $stmt = $this->db->prepare('INSERT INTO Repuestos (NombreRepuesto, PrecioUnitario, IdCategoria) VALUES (:nombre, :precio, :cat)');
+            $stmt->execute([':nombre' => trim($nombre), ':precio' => $precioUnitario, ':cat' => $idCategoria]);
             $id = (int) $this->db->lastInsertId();
 
             if ($stock > 0) {
@@ -62,6 +79,12 @@ class RepuestoRepository
     {
         $stmt = $this->db->prepare('UPDATE Repuestos SET NombreRepuesto = :nombre, PrecioUnitario = :precio WHERE IdRepuesto = :id');
         return $stmt->execute([':nombre' => trim($nombre), ':precio' => $precioUnitario, ':id' => $id]);
+    }
+
+    public function asignarCategoria(int $id, ?int $idCategoria): void
+    {
+        $stmt = $this->db->prepare('UPDATE Repuestos SET IdCategoria = :c WHERE IdRepuesto = :id');
+        $stmt->execute([':c' => $idCategoria, ':id' => $id]);
     }
 
     public function eliminar(int $id): bool

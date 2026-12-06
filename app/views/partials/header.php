@@ -56,6 +56,21 @@ $usuarioActual = Auth::usuario();
                         🏷️ Promociones
                     </a>
                 </li>
+                <li>
+                    <a href="index.php?ruta=categorias" class="nav-link <?= str_contains($r, 'categoria') ? 'active' : '' ?>">
+                        🗂️ Categorías
+                    </a>
+                </li>
+                <li>
+                    <a href="index.php?ruta=ventas" class="nav-link <?= (str_contains($r, 'ventas') || str_contains($r, 'factura')) ? 'active' : '' ?>">
+                        💵 Ventas
+                    </a>
+                </li>
+                <li>
+                    <a href="index.php?ruta=clientes" class="nav-link <?= str_contains($r, 'cliente') ? 'active' : '' ?>">
+                        👥 Clientes
+                    </a>
+                </li>
                 <?php endif; ?>
                 <?php if ($usuarioActual && $usuarioActual['rol'] === 'Admin'): ?>
                 <li>
@@ -71,8 +86,13 @@ $usuarioActual = Auth::usuario();
                     </a>
                 </li>
                 <li>
-                    <a href="index.php?ruta=clientes" class="nav-link <?= str_contains($r, 'cliente') ? 'active' : '' ?>">
-                        👥 Clientes
+                    <a href="index.php?ruta=dashboard" class="nav-link <?= str_contains($r, 'dashboard') ? 'active' : '' ?>">
+                        📊 Dashboard
+                    </a>
+                </li>
+                <li>
+                    <a href="index.php?ruta=auditoria" class="nav-link <?= str_contains($r, 'auditoria') ? 'active' : '' ?>">
+                        🛡️ Auditoría
                     </a>
                 </li>
                 <?php endif; ?>

@@ -177,6 +177,7 @@ class VerificacionController
                     $usuario = $this->usuarios->buscarPorCorreo($correo);
                     if ($usuario) {
                         $this->usuarios->actualizarPassword((int) $usuario['IdUsuario'], password_hash($clave, PASSWORD_DEFAULT));
+                        \App\Core\Auditoria::registrar('password_cambiada', 'Restablecida con código por correo', (int) $usuario['IdUsuario'], $usuario['Correo']);
                         // Si pudo leer el código en ese correo, también demostró que es suyo.
                         $this->usuarios->marcarCorreoVerificado((int) $usuario['IdUsuario']);
                     }

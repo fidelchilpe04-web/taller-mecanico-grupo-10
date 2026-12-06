@@ -46,7 +46,7 @@ $csrfToken = Csrf::token();
                             <td>
                                 <div style="font-weight:600;"><?= htmlspecialchars($p['Icono']) ?> <?= htmlspecialchars($p['Titulo']) ?></div>
                                 <div style="color:var(--text-muted); font-size:.8rem;">
-                                    Creada por <?= htmlspecialchars($p['NombreCreador'] ?? '—') ?>
+                                    <?= htmlspecialchars($p['Categoria'] ?? 'Sin categoría') ?> · Creada por <?= htmlspecialchars($p['NombreCreador'] ?? '—') ?>
                                 </div>
                             </td>
                             <td>

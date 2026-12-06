@@ -640,3 +640,38 @@ body.con-ticket { overflow: hidden; }
 .ticket th, .ticket td { background: transparent !important; color: #111; text-transform: none; letter-spacing: 0; }
 .ticket th { color: #555; font-size: .85rem; }
 .ticket-items th { font-weight: 700; color: #111; border-bottom: 2px solid #111; }
+
+/* ---- Tanda 2: filtros, KPI, dashboard, factura ---- */
+.filtros-barra { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; padding: 14px 16px; }
+.filtros-barra .form-control { width: auto; min-width: 160px; flex: 1 1 180px; }
+.filtro-fecha { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: .85rem; }
+.filtro-fecha .form-control { min-width: 140px; flex: 0 1 auto; }
+.kpi-fila { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.kpi { background: var(--bg-card, rgba(255,255,255,.04)); border: 1px solid var(--border, rgba(255,255,255,.08)); border-radius: 10px; padding: 16px 18px; }
+.kpi-etq { color: var(--text-muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .5px; }
+.kpi-valor { font-size: 1.7rem; font-weight: 800; margin: 4px 0; }
+.kpi-sub { color: var(--text-muted); font-size: .8rem; }
+.dato-etq { color: var(--text-muted); font-size: .8rem; }
+.dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+.dash-grid h3 { margin-bottom: 14px; font-size: 1rem; }
+.barras-v { display: flex; gap: 10px; align-items: flex-end; height: 190px; }
+.barra-v { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; min-width: 0; }
+.barra-v-valor { font-size: .72rem; color: var(--text-muted); margin-bottom: 4px; }
+.barra-v-col { flex: 1; width: 100%; display: flex; align-items: flex-end; }
+.barra-v-fill { width: 100%; background: var(--accent, #ff6a2b); border-radius: 4px 4px 0 0; min-height: 2px; }
+.barra-v-etq { font-size: .72rem; color: var(--text-muted); margin-top: 6px; white-space: nowrap; }
+.barra-h { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; font-size: .88rem; }
+.barra-h-etq { width: 130px; flex-shrink: 0; }
+.barra-h-pista { flex: 1; height: 10px; background: rgba(255,255,255,.07); border-radius: 5px; overflow: hidden; }
+.barra-h-fill { display: block; height: 100%; background: var(--accent, #ff6a2b); border-radius: 5px; }
+.barra-h-n { width: 30px; text-align: right; font-weight: 700; }
+.promo-cat { font-size: .72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .6px; margin-bottom: 2px; }
+@media print {
+    .no-imprimir, .sidebar, .barra-staff, .topbar, .topbar-cuenta, header, nav, footer, .alert-ok, .alert-error, .alert-info, .alert-warn { display: none !important; }
+    body { background: #fff !important; }
+    .main-content, main { margin: 0 !important; padding: 0 !important; }
+    .factura-hoja { border: 0 !important; max-width: 100% !important; }
+}
+/* La factura es una hoja blanca: no hereda los estilos oscuros de las tablas del sistema */
+.factura-hoja td, .factura-hoja th { background: transparent !important; border: 0 !important; color: #111; text-transform: none; letter-spacing: 0; font-size: inherit; }
+.factura-hoja thead th { font-weight: 700; }

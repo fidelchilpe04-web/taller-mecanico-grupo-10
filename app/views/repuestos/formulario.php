@@ -37,6 +37,17 @@ $csrfToken = (session_status() === PHP_SESSION_ACTIVE && isset($_SESSION['csrf_t
                    value="<?= $esEditar ? htmlspecialchars($repuesto['PrecioUnitario']) : '' ?>">
         </div>
 
+        <div class="form-group">
+            <label class="form-label">Categoría</label>
+            <select name="idCategoria" class="form-control">
+                <option value="">Sin categoría</option>
+                <?php foreach (($categorias ?? []) as $c): ?>
+                    <option value="<?= (int) $c['IdCategoria'] ?>" <?= $esEditar && (int) ($repuesto['IdCategoria'] ?? 0) === (int) $c['IdCategoria'] ? 'selected' : '' ?>><?= htmlspecialchars($c['Nombre']) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <small style="color: var(--text-muted); font-size:.8rem;">Se administran en <a href="index.php?ruta=categorias">Categorías</a>.</small>
+        </div>
+
         <?php if (!$esEditar): ?>
         <!-- Solo al crear: queda como el primer movimiento de inventario del repuesto. -->
         <div class="form-group">

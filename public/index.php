@@ -16,6 +16,10 @@ require_once __DIR__ . '/../app/core/Config.php';
 require_once __DIR__ . '/../app/core/Mailer.php';
 require_once __DIR__ . '/../app/core/Mantenimiento.php';
 require_once __DIR__ . '/../app/core/PagoSimulado.php';
+require_once __DIR__ . '/../app/core/Auditoria.php';
+require_once __DIR__ . '/../app/core/LimiteIntentos.php';
+require_once __DIR__ . '/../app/core/Validador.php';
+require_once __DIR__ . '/../app/core/Csv.php';
 require_once __DIR__ . '/../app/models/Vehiculo.php';
 require_once __DIR__ . '/../app/models/VehiculoRepository.php';
 require_once __DIR__ . '/../app/models/OrdenTrabajoRepository.php';
@@ -31,6 +35,13 @@ require_once __DIR__ . '/../app/models/VerificacionService.php';
 require_once __DIR__ . '/../app/models/PromocionRepository.php';
 require_once __DIR__ . '/../app/models/PedidoRepository.php';
 require_once __DIR__ . '/../app/models/OrdenRepuestoRepository.php';
+require_once __DIR__ . '/../app/models/CategoriaRepository.php';
+require_once __DIR__ . '/../app/models/CarritoRepository.php';
+require_once __DIR__ . '/../app/models/FacturaRepository.php';
+require_once __DIR__ . '/../app/models/FacturaService.php';
+require_once __DIR__ . '/../app/models/VentaRepository.php';
+require_once __DIR__ . '/../app/models/DashboardRepository.php';
+require_once __DIR__ . '/../app/models/AuditoriaRepository.php';
 require_once __DIR__ . '/../app/controllers/VehiculoController.php';
 require_once __DIR__ . '/../app/controllers/OrdenTrabajoController.php';
 require_once __DIR__ . '/../app/controllers/RepuestoController.php';
@@ -45,6 +56,11 @@ require_once __DIR__ . '/../app/controllers/CatalogoController.php';
 require_once __DIR__ . '/../app/controllers/CuentaController.php';
 require_once __DIR__ . '/../app/controllers/OrdenRepuestoController.php';
 require_once __DIR__ . '/../app/controllers/OrdenClienteController.php';
+require_once __DIR__ . '/../app/controllers/CategoriaController.php';
+require_once __DIR__ . '/../app/controllers/VentaController.php';
+require_once __DIR__ . '/../app/controllers/FacturaController.php';
+require_once __DIR__ . '/../app/controllers/DashboardController.php';
+require_once __DIR__ . '/../app/controllers/AuditoriaController.php';
 
 use App\Core\Auth;
 use App\Core\Config;
@@ -63,6 +79,11 @@ use App\Controllers\ProveedorController;
 use App\Controllers\OrdenCompraController;
 use App\Controllers\OrdenRepuestoController;
 use App\Controllers\OrdenClienteController;
+use App\Controllers\CategoriaController;
+use App\Controllers\VentaController;
+use App\Controllers\FacturaController;
+use App\Controllers\DashboardController;
+use App\Controllers\AuditoriaController;
 
 // Zona horaria de la app: las fechas de promociones/órdenes usan date() de PHP.
 // En la nube el servidor suele estar en UTC; así "hoy" es el día de Ecuador.
@@ -130,6 +151,24 @@ $rutas = [
     'cliente/orden'             => [OrdenClienteController::class, 'detalle'], // costos de una solicitud
     'cliente/orden/pagar'       => [OrdenClienteController::class, 'pagar'],   // pago simulado fuera de promociones
     'clientes'                   => [ClienteController::class, 'listarAdmin'],
+    'clientes/crear'             => [ClienteController::class, 'crearPersonal'],
+    'clientes/editar'            => [ClienteController::class, 'editarPersonal'],
+    'clientes/estado'            => [ClienteController::class, 'cambiarEstado'],
+    'categorias'                 => [CategoriaController::class, 'listar'],
+    'categorias/crear'           => [CategoriaController::class, 'crear'],
+    'categorias/editar'          => [CategoriaController::class, 'editar'],
+    'categorias/estado'          => [CategoriaController::class, 'estado'],
+    'categorias/eliminar'        => [CategoriaController::class, 'eliminar'],
+    'ventas'                     => [VentaController::class, 'listar'],
+    'ventas/ver'                 => [VentaController::class, 'ver'],
+    'ventas/cobrar'              => [VentaController::class, 'cobrar'],
+    'ventas/anular'              => [VentaController::class, 'anular'],
+    'ventas/exportar'            => [VentaController::class, 'exportar'],
+    'factura'                    => [FacturaController::class, 'ver'],     // cliente dueño o personal
+    'factura/enviar'             => [FacturaController::class, 'enviar'],
+    'dashboard'                  => [DashboardController::class, 'ver'],
+    'auditoria'                  => [AuditoriaController::class, 'listar'],
+    'repuestos/exportar'         => [RepuestoController::class, 'exportar'],
     'clientes/exportar'          => [ClienteController::class, 'exportarCsv'],
     'clientes/exportar-powerbi'  => [ClienteController::class, 'exportarPowerBi'],
     'ordenes/exportar-powerbi'   => [OrdenTrabajoController::class, 'exportarPowerBi'],
@@ -212,10 +251,12 @@ $rutasSoloAdmin = [
 
     'mecanicos', 'mecanicos/crear', 'mecanicos/editar', 'mecanicos/eliminar',
 
-    'clientes', 'clientes/exportar', 'clientes/exportar-powerbi',
+    'clientes/exportar', 'clientes/exportar-powerbi',
     'ordenes/exportar-powerbi',
 
     'promociones/eliminar',
+    'categorias/eliminar',
+    'dashboard', 'auditoria',
 ];
 
 $rutasAdminYRecepcion = [
@@ -229,6 +270,12 @@ $rutasAdminYRecepcion = [
     'repuestos/crear', 'repuestos/editar',
     'proveedores', 'proveedores/crear', 'proveedores/editar', 'proveedores/estado',
     'compras', 'compras/crear', 'compras/ver', 'compras/recibir', 'compras/cancelar',
+
+    // Clientes (cédula, búsqueda, desactivar), categorías y ventas: Admin y Recepción.
+    'clientes', 'clientes/crear', 'clientes/editar', 'clientes/estado',
+    'categorias', 'categorias/crear', 'categorias/editar', 'categorias/estado',
+    'ventas', 'ventas/ver', 'ventas/cobrar', 'ventas/anular', 'ventas/exportar',
+    'repuestos/exportar',
 
     // Catálogo de promociones: crear, editar y pausar/activar (eliminar es solo Admin).
     'promociones', 'promociones/crear', 'promociones/editar', 'promociones/estado',
@@ -266,11 +313,23 @@ if ($usuarioActual && $usuarioActual['rol'] === 'Cliente') {
         'cliente/catalogo', 'cliente/carrito', 'cliente/carrito/agregar', 'cliente/carrito/quitar',
         'cliente/checkout', 'cliente/pedidos', 'cliente/pedido', 'cliente/pedido/cancelar',
         'cliente/orden', 'cliente/orden/pagar',
+        'factura', 'factura/enviar',
         'tienda', 'auth/logout', 'auth/cambiar-password',
         'cuenta/correo', 'cuenta/correo/confirmar', 'cuenta/verificar-correo',
     ];
     if (!in_array($ruta, $rutasPermitidasCliente, true)) {
         Auth::denegarAcceso();
+    }
+
+    // Un cliente que el taller desactivó pierde también la sesión que ya tenía abierta.
+    if (!(new \App\Models\ClienteRepository())->usuarioActivo($usuarioActual['id'])) {
+        \App\Core\Auditoria::registrar('logout', 'Sesión cerrada: cuenta desactivada');
+        Auth::cerrarSesion();
+        session_id(bin2hex(random_bytes(16)));   // sesión nueva (la anterior se destruyó) para poder mostrar el aviso
+        Auth::iniciar();
+        Auth::flash('error', 'Tu cuenta fue desactivada. Comunícate con el taller.');
+        header('Location: index.php?ruta=auth/login');
+        exit;
     }
 }
 

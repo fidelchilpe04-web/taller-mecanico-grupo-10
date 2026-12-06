@@ -58,3 +58,10 @@ seguridad del PDF de entrega.
   `rollBack()` si falla) para no dejar una cuenta de login sin su perfil.
 - Mismas reglas que el resto: CSRF, `password_hash()`, verificación de
   correo duplicado, contraseña mínima de 8 caracteres.
+
+## Actualización — límite de intentos, auditoría y exportaciones
+
+- **A07 (fallos de autenticación):** el login se bloquea 15 min tras 5 fallos por correo (20 por IP) y el registro público se limita a 5 por IP/hora (`LimiteIntentos`). Un cliente desactivado no puede entrar y pierde su sesión abierta.
+- **A09 (registro y monitoreo):** tabla `Auditoria` con inicios de sesión (ok/fallidos/bloqueados), cambios de contraseña/correo, ventas, inventario y clientes; solo el Admin la consulta. No se guardan contraseñas ni datos de pago.
+- **A03 (inyección):** los CSV neutralizan celdas que empiezan con `= + - @` (inyección de fórmulas). Todas las consultas nuevas usan PDO con parámetros; los únicos fragmentos dinámicos de SQL pasan por listas blancas.
+- **A01 (control de acceso):** la factura solo la ve el cliente dueño o el personal; Dashboard y Auditoría son solo Admin; Ventas, Clientes y Categorías, Admin y Recepción.

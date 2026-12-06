@@ -5,7 +5,9 @@ namespace App\Controllers;
 use App\Core\Auth;
 use App\Core\Csrf;
 use App\Core\PagoSimulado;
+use App\Models\CarritoRepository;
 use App\Models\ClienteRepository;
+use App\Models\FacturaService;
 use App\Models\PedidoRepository;
 use App\Models\PromocionRepository;
 use App\Models\Vehiculo;
@@ -27,9 +29,11 @@ class CatalogoController
     private PedidoRepository $pedidos;
     private ClienteRepository $clientes;
     private VehiculoRepository $vehiculos;
+    private CarritoRepository $carritoRepo;
 
     public function __construct()
     {
+        $this->carritoRepo = new CarritoRepository();
         $this->promos    = new PromocionRepository();
         $this->pedidos   = new PedidoRepository();
         $this->clientes  = new ClienteRepository();
@@ -119,7 +123,7 @@ class CatalogoController
 
     public function agregar(): void
     {
-        $this->clienteActual();
+        $cliente = $this->clienteActual();
         $this->exigirPost();
 
         $id = (int) ($_POST['id'] ?? 0);
@@ -130,7 +134,7 @@ class CatalogoController
         } elseif (in_array($id, $this->idsCarrito(), true)) {
             Auth::flash('info', 'Esa promoción ya está en tu carrito.');
         } else {
-            $_SESSION['carrito'][] = $id;
+            $this->carritoRepo->agregar((int) $cliente['IdCliente'], $id);
             Auth::flash('ok', '«' . $vigentes[0]['Titulo'] . '» se agregó a tu carrito.');
         }
 
@@ -146,11 +150,10 @@ class CatalogoController
 
     public function quitar(): void
     {
-        $this->clienteActual();
+        $cliente = $this->clienteActual();
         $this->exigirPost();
 
-        $id = (int) ($_POST['id'] ?? 0);
-        $_SESSION['carrito'] = array_values(array_filter($this->idsCarrito(), fn(int $x) => $x !== $id));
+        $this->carritoRepo->quitar((int) $cliente['IdCliente'], (int) ($_POST['id'] ?? 0));
 
         header('Location: index.php?ruta=cliente/carrito');
         exit;
@@ -193,7 +196,10 @@ class CatalogoController
                     $idPedido = $this->pedidos->crearDesdeCarrito(
                         (int) $cliente['IdCliente'], $idVehiculo, $this->idsCarrito(), $metodo, date('Y-m-d'), $comprobante
                     );
-                    $_SESSION['carrito'] = [];
+                    $this->carritoRepo->vaciar((int) $cliente['IdCliente']);
+                    if ($metodo !== PedidoRepository::METODOS[2]) {
+                        FacturaService::emitirYEnviar($idPedido);   // pagado al instante: factura por correo
+                    }
                     if ($metodo === PedidoRepository::METODOS[2]) {
                         Auth::flash('ok', '¡Pedido registrado! Imprime tu orden de pago y llévala al taller.');
                         header('Location: index.php?ruta=cliente/pedido&id=' . $idPedido . '&imprimir=1');
@@ -278,10 +284,10 @@ class CatalogoController
 
     // ----------------------------------------------------------------
 
-    /** @return int[] */
+    /** @return int[] ids del carrito guardado en la base de datos */
     private function idsCarrito(): array
     {
-        return array_values(array_unique(array_map('intval', $_SESSION['carrito'] ?? [])));
+        return $this->carritoRepo->ids((int) $this->clienteActual()['IdCliente']);
     }
 
     /**
@@ -294,7 +300,7 @@ class CatalogoController
         $items = $this->promos->listarVigentesPorIds($ids, date('Y-m-d'));
 
         $vigentes = array_map(fn(array $p) => (int) $p['IdPromocion'], $items);
-        $_SESSION['carrito'] = array_values(array_intersect($ids, $vigentes));
+        $this->carritoRepo->conservarSolo((int) $this->clienteActual()['IdCliente'], $vigentes);
 
         return $items;
     }

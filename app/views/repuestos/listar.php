@@ -21,11 +21,27 @@ $puedeGestionar = in_array($rol, ['Admin', 'Recepcion'], true);
     <h2 class="titulo-seccion">Inventario de Repuestos</h2>
     <?php if ($puedeGestionar): ?>
         <div style="display:flex; gap:8px;">
+            <a href="index.php?ruta=repuestos/exportar" class="btn btn-secondary">⬇️ CSV</a>
+            <a href="index.php?ruta=categorias" class="btn btn-secondary">Categorías</a>
             <a href="index.php?ruta=compras" class="btn btn-secondary">Compras a proveedores</a>
             <a href="index.php?ruta=repuestos/crear" class="btn btn-primary">+ Agregar Repuesto</a>
         </div>
     <?php endif; ?>
 </div>
+
+<form method="GET" action="index.php" class="card filtros-barra">
+    <input type="hidden" name="ruta" value="repuestos">
+    <input type="search" name="q" class="form-control" placeholder="Buscar repuesto…" value="<?= htmlspecialchars($q ?? '') ?>">
+    <select name="categoria" class="form-control">
+        <option value="">Todas las categorías</option>
+        <option value="0" <?= ($filtroCat ?? null) === 0 ? 'selected' : '' ?>>Sin categoría</option>
+        <?php foreach ($categorias as $c): ?>
+            <option value="<?= (int) $c['IdCategoria'] ?>" <?= ($filtroCat ?? null) === (int) $c['IdCategoria'] ? 'selected' : '' ?>><?= htmlspecialchars($c['Nombre']) ?></option>
+        <?php endforeach; ?>
+    </select>
+    <button type="submit" class="btn btn-primary">Buscar</button>
+    <?php if (($q ?? '') !== '' || ($filtroCat ?? null) !== null): ?><a href="index.php?ruta=repuestos" class="btn btn-secondary">Limpiar</a><?php endif; ?>
+</form>
 
 <div class="card">
     <div class="table-container">
@@ -34,6 +50,7 @@ $puedeGestionar = in_array($rol, ['Admin', 'Recepcion'], true);
                 <tr>
                     <th>ID</th>
                     <th>Nombre del Repuesto</th>
+                    <th>Categoría</th>
                     <th>Precio Unitario</th>
                     <th>Stock Disponible</th>
                     <th>Estado Stock</th>
@@ -43,7 +60,7 @@ $puedeGestionar = in_array($rol, ['Admin', 'Recepcion'], true);
             <tbody>
                 <?php if (empty($repuestos)): ?>
                     <tr>
-                        <td colspan="6" style="text-align: center; color: var(--text-muted)">
+                        <td colspan="7" style="text-align: center; color: var(--text-muted)">
                             No hay repuestos registrados en almacén.
                         </td>
                     </tr>
@@ -74,6 +91,7 @@ $puedeGestionar = in_array($rol, ['Admin', 'Recepcion'], true);
                         <tr>
                             <td>#<?= htmlspecialchars($r['IdRepuesto']) ?></td>
                             <td style="font-weight: 600;"><?= htmlspecialchars($r['NombreRepuesto']) ?></td>
+                            <td style="color: var(--text-muted);"><?= htmlspecialchars($r['Categoria'] ?? 'Sin categoría') ?></td>
                             <td style="color: var(--ok); font-weight: 600;">
                                 $<?= htmlspecialchars(number_format($r['PrecioUnitario'], 2)) ?>
                             </td>

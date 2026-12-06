@@ -25,13 +25,17 @@ class ClienteRepository
         ?string $telefono,
         ?string $fechaNacimiento,
         ?string $ciudad,
-        ?string $genero
+        ?string $genero,
+        ?string $apellido = null,
+        ?string $cedula = null
     ): int {
-        $sql = 'INSERT INTO Clientes (IdUsuario, Telefono, FechaNacimiento, Ciudad, Genero)
-                VALUES (:idUsuario, :telefono, :fechaNacimiento, :ciudad, :genero)';
+        $sql = 'INSERT INTO Clientes (IdUsuario, Apellido, Cedula, Telefono, FechaNacimiento, Ciudad, Genero)
+                VALUES (:idUsuario, :apellido, :cedula, :telefono, :fechaNacimiento, :ciudad, :genero)';
         $stmt = $this->db->prepare($sql);
         $stmt->execute([
             ':idUsuario'       => $idUsuario,
+            ':apellido'        => $apellido,
+            ':cedula'          => $cedula,
             ':telefono'        => $telefono,
             ':fechaNacimiento' => $fechaNacimiento,
             ':ciudad'          => $ciudad,
@@ -53,15 +57,84 @@ class ClienteRepository
         return $row ?: null;
     }
 
-    /** Listado completo para el panel de Admin (uso interno del taller: sí incluye datos de contacto). */
-    public function listarTodos(): array
+    /**
+     * Listado para el personal (incluye datos de contacto). Búsqueda por nombre, apellido, cédula,
+     * correo o teléfono; $estado: '' (todos) | 'activos' | 'inactivos'.
+     */
+    public function listarTodos(string $q = '', string $estado = ''): array
     {
-        $sql = 'SELECT c.IdCliente, u.Nombre, u.Correo, c.Telefono, c.FechaNacimiento,
-                       c.Ciudad, c.Genero, c.CreatedAt
+        $where = [];
+        $params = [];
+        if ($q !== '') {
+            $where[] = "(u.Nombre LIKE :q1 OR c.Apellido LIKE :q2 OR c.Cedula LIKE :q3 OR u.Correo LIKE :q4 OR c.Telefono LIKE :q5
+                         OR CONCAT(u.Nombre, ' ', COALESCE(c.Apellido, '')) LIKE :q6)";
+            foreach (['q1', 'q2', 'q3', 'q4', 'q5', 'q6'] as $k) {
+                $params[':' . $k] = '%' . $q . '%';
+            }
+        }
+        if ($estado === 'activos') {
+            $where[] = 'c.Activo = 1';
+        } elseif ($estado === 'inactivos') {
+            $where[] = 'c.Activo = 0';
+        }
+        $sql = 'SELECT c.IdCliente, c.IdUsuario, u.Nombre, c.Apellido, c.Cedula, u.Correo, u.CorreoVerificado, c.Telefono,
+                       c.FechaNacimiento, c.Ciudad, c.Genero, c.Activo, c.CreatedAt
                 FROM Clientes c
-                INNER JOIN Usuarios u ON c.IdUsuario = u.IdUsuario
-                ORDER BY c.CreatedAt DESC';
-        return $this->db->query($sql)->fetchAll();
+                INNER JOIN Usuarios u ON c.IdUsuario = u.IdUsuario'
+             . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
+             . ' ORDER BY c.CreatedAt DESC, c.IdCliente DESC';
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
+    }
+
+    public function buscarPorId(int $idCliente): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT c.*, u.Nombre, u.Correo FROM Clientes c INNER JOIN Usuarios u ON c.IdUsuario = u.IdUsuario WHERE c.IdCliente = :id'
+        );
+        $stmt->execute([':id' => $idCliente]);
+        $row = $stmt->fetch();
+        return $row ?: null;
+    }
+
+    public function cedulaExiste(string $cedula, ?int $exceptoIdCliente = null): bool
+    {
+        $stmt = $this->db->prepare('SELECT COUNT(*) FROM Clientes WHERE Cedula = :c AND IdCliente <> :id');
+        $stmt->execute([':c' => $cedula, ':id' => $exceptoIdCliente ?? 0]);
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    /** Actualiza los datos personales (el correo y la contraseña los cambia cada cliente desde su cuenta). */
+    public function actualizar(int $idCliente, array $d): void
+    {
+        $this->db->prepare(
+            'UPDATE Usuarios u INNER JOIN Clientes c ON c.IdUsuario = u.IdUsuario SET u.Nombre = :nombre WHERE c.IdCliente = :id'
+        )->execute([':nombre' => $d['Nombre'], ':id' => $idCliente]);
+
+        $this->db->prepare(
+            'UPDATE Clientes SET Apellido = :apellido, Cedula = :cedula, Telefono = :tel, FechaNacimiento = :fn,
+                                 Ciudad = :ciudad, Genero = :genero WHERE IdCliente = :id'
+        )->execute([
+            ':apellido' => $d['Apellido'], ':cedula' => $d['Cedula'], ':tel' => $d['Telefono'],
+            ':fn' => $d['FechaNacimiento'], ':ciudad' => $d['Ciudad'], ':genero' => $d['Genero'], ':id' => $idCliente,
+        ]);
+    }
+
+    /** Desactivar = no puede iniciar sesión, pero su historial (vehículos, compras, facturas) se conserva. */
+    public function cambiarEstado(int $idCliente, bool $activo): void
+    {
+        $stmt = $this->db->prepare('UPDATE Clientes SET Activo = :a WHERE IdCliente = :id');
+        $stmt->execute([':a' => $activo ? 1 : 0, ':id' => $idCliente]);
+    }
+
+    /** true también para usuarios que no son Clientes (no tienen fila en Clientes). */
+    public function usuarioActivo(int $idUsuario): bool
+    {
+        $stmt = $this->db->prepare('SELECT Activo FROM Clientes WHERE IdUsuario = :u');
+        $stmt->execute([':u' => $idUsuario]);
+        $activo = $stmt->fetchColumn();
+        return $activo === false || (int) $activo === 1;
     }
 
     /**

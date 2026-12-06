@@ -25,6 +25,9 @@ class Database
                     \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
                     \PDO::ATTR_EMULATE_PREPARES   => false,
                 ]);
+                // Que NOW() y los TIMESTAMP de MySQL usen la misma hora que la app (Ecuador por defecto);
+                // si no, «las ventas de hoy» cambiarían de día a las 19:00 (hora de Ecuador) en un servidor en UTC.
+                self::$instance->exec("SET time_zone = '" . date('P') . "'");
             } catch (\PDOException $e) {
                 error_log('Error de conexion a BD: ' . $e->getMessage());
                 http_response_code(500);

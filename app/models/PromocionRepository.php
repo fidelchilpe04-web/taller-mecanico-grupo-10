@@ -20,12 +20,13 @@ class PromocionRepository
     public function listarTodas(string $hoy): array
     {
         $stmt = $this->db->prepare(
-            'SELECT p.*, u.Nombre AS NombreCreador,
+            'SELECT p.*, u.Nombre AS NombreCreador, cat.Nombre AS Categoria,
                     (p.Activa = 1 AND :hoy1 BETWEEN p.FechaInicio AND p.FechaFin
                         AND (p.Cupos IS NULL OR p.Cupos > 0)) AS Vigente,
                     (p.FechaFin < :hoy2) AS Vencida
              FROM Promociones p
              LEFT JOIN Usuarios u ON p.IdCreador = u.IdUsuario
+             LEFT JOIN Categorias cat ON p.IdCategoria = cat.IdCategoria
              ORDER BY Vigente DESC, p.FechaFin DESC, p.IdPromocion DESC'
         );
         $stmt->execute([':hoy1' => $hoy, ':hoy2' => $hoy]);
@@ -36,10 +37,11 @@ class PromocionRepository
     public function listarVigentes(string $hoy): array
     {
         $stmt = $this->db->prepare(
-            'SELECT * FROM Promociones
-             WHERE Activa = 1 AND :hoy BETWEEN FechaInicio AND FechaFin
-               AND (Cupos IS NULL OR Cupos > 0)
-             ORDER BY FechaFin ASC, IdPromocion DESC'
+            'SELECT p.*, cat.Nombre AS Categoria FROM Promociones p
+             LEFT JOIN Categorias cat ON p.IdCategoria = cat.IdCategoria
+             WHERE p.Activa = 1 AND :hoy BETWEEN p.FechaInicio AND p.FechaFin
+               AND (p.Cupos IS NULL OR p.Cupos > 0)
+             ORDER BY p.FechaFin ASC, p.IdPromocion DESC'
         );
         $stmt->execute([':hoy' => $hoy]);
         return $stmt->fetchAll();
@@ -75,9 +77,9 @@ class PromocionRepository
     {
         $stmt = $this->db->prepare(
             'INSERT INTO Promociones (Titulo, Descripcion, Incluye, Icono, PrecioRegular, PrecioPromo,
-                                      FechaInicio, FechaFin, Cupos, Activa, IdCreador)
+                                      FechaInicio, FechaFin, Cupos, Activa, IdCreador, IdCategoria)
              VALUES (:titulo, :descripcion, :incluye, :icono, :regular, :promo,
-                     :inicio, :fin, :cupos, :activa, :creador)'
+                     :inicio, :fin, :cupos, :activa, :creador, :categoria)'
         );
         $stmt->execute($this->parametros($d) + [':creador' => $idCreador]);
         return (int) $this->db->lastInsertId();
@@ -89,7 +91,7 @@ class PromocionRepository
             'UPDATE Promociones
              SET Titulo = :titulo, Descripcion = :descripcion, Incluye = :incluye, Icono = :icono,
                  PrecioRegular = :regular, PrecioPromo = :promo, FechaInicio = :inicio,
-                 FechaFin = :fin, Cupos = :cupos, Activa = :activa
+                 FechaFin = :fin, Cupos = :cupos, Activa = :activa, IdCategoria = :categoria
              WHERE IdPromocion = :id'
         );
         $stmt->execute($this->parametros($d) + [':id' => $id]);
@@ -121,6 +123,7 @@ class PromocionRepository
             ':fin'         => $d['FechaFin'],
             ':cupos'       => $d['Cupos'],
             ':activa'      => $d['Activa'] ? 1 : 0,
+            ':categoria'   => $d['IdCategoria'] ?? null,
         ];
     }
 }

@@ -89,6 +89,7 @@ class OrdenCompraController
         }
         try {
             $this->repo->recibir($id, $recibido, Auth::usuario()['id'] ?? null);
+            \App\Core\Auditoria::registrar('compra_recibida', 'Orden de compra #' . $id . ': ' . array_sum($recibido) . ' unidades recibidas');
             Auth::flash('ok', 'Recepción registrada: el stock se actualizó con lo que llegó.');
         } catch (\RuntimeException $e) {
             Auth::flash('error', $e->getMessage());

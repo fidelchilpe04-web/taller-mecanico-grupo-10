@@ -7,7 +7,14 @@ $u = $usuarioActual ?? Auth::usuario();
 $esClienteMenu = $u['rol'] === 'Cliente';
 $partes = preg_split('/\s+/', trim($u['nombre'])) ?: [''];
 $iniciales = mb_strtoupper(mb_substr($partes[0], 0, 1) . (count($partes) > 1 ? mb_substr(end($partes), 0, 1) : ''));
-$nCarrito = $esClienteMenu ? count($_SESSION['carrito'] ?? []) : 0;
+$nCarrito = 0;
+if ($esClienteMenu) {
+    try {
+        $nCarrito = (new \App\Models\CarritoRepository())->contarPorUsuario((int) $u['id']);
+    } catch (\Throwable $e) {
+        $nCarrito = 0;
+    }
+}
 $rutaActual = $_GET['ruta'] ?? '';
 ?>
 <div class="cuenta-menu">

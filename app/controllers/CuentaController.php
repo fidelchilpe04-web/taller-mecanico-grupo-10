@@ -128,6 +128,7 @@ class CuentaController
                 }
                 try {
                     $this->usuarios->actualizarCorreo($sesion['id'], $nuevo);
+                    \App\Core\Auditoria::registrar('correo_cambiado', 'De ' . $sesion['correo'] . ' a ' . $nuevo);
                 } catch (\PDOException $e) {
                     error_log('Error al cambiar correo: ' . $e->getMessage());
                     unset($_SESSION['correo_nuevo']);

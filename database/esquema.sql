@@ -1,5 +1,5 @@
 -- =========================================================
--- Taller Mecánico - Esquema de Base de Datos
+-- Taller Mecánico - Esquema de Base de Datos (instalación NUEVA; una base existente usa database/migracion_00X_*.sql)
 -- Grupo: 10
 -- Rol: Líder de Base de Datos / Backend MVC
 -- =========================================================
@@ -18,6 +18,18 @@ CREATE TABLE Usuarios (
     Rol       VARCHAR(20)  NOT NULL,           -- 'Admin' | 'Mecanico' | 'Recepcion' | 'Cliente'
     CorreoVerificado TINYINT(1) NOT NULL DEFAULT 0,  -- 1 = confirmó su correo con el código de 6 dígitos
     CreatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- -------------------------------------------------------
+-- 1.1 CATEGORÍAS (compartidas por Repuestos y Promociones)
+--     Ambito: 'Repuestos' | 'Promociones' | 'Ambos'
+-- -------------------------------------------------------
+CREATE TABLE Categorias (
+    IdCategoria INT AUTO_INCREMENT PRIMARY KEY,
+    Nombre      VARCHAR(60) NOT NULL UNIQUE,
+    Ambito      VARCHAR(20) NOT NULL DEFAULT 'Ambos',
+    Activa      TINYINT(1) NOT NULL DEFAULT 1,
+    CreatedAt   TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 -- -------------------------------------------------------
@@ -54,8 +66,10 @@ CREATE TABLE Vehiculos (
 CREATE TABLE Repuestos (
     IdRepuesto     INT AUTO_INCREMENT PRIMARY KEY,
     NombreRepuesto VARCHAR(100) NOT NULL,
-    PrecioUnitario DECIMAL(10,2) NOT NULL
+    PrecioUnitario DECIMAL(10,2) NOT NULL,
+    IdCategoria    INT NULL,
     -- El stock NO se guarda aquí: se calcula sumando MovimientosInventario (tabla 12).
+    FOREIGN KEY (IdCategoria) REFERENCES Categorias(IdCategoria) ON DELETE SET NULL
 );
 
 -- -------------------------------------------------------
@@ -102,11 +116,14 @@ CREATE TABLE DetallesRepuestosOrden (
 CREATE TABLE Clientes (
     IdCliente       INT AUTO_INCREMENT PRIMARY KEY,
     IdUsuario       INT NOT NULL UNIQUE,
+    Apellido        VARCHAR(100) NULL,
+    Cedula          VARCHAR(10)  NULL UNIQUE,   -- cédula ecuatoriana (10 dígitos, validada en la app)
     Telefono        VARCHAR(10)  NULL,
     FechaNacimiento DATE NULL,
     Ciudad          VARCHAR(100) NULL,
     Genero          VARCHAR(20)  NULL,
     CreatedAt       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    Activo          TINYINT(1) NOT NULL DEFAULT 1,   -- 0 = desactivado: no puede iniciar sesión, pero se conserva su historial
     FOREIGN KEY (IdUsuario) REFERENCES Usuarios(IdUsuario)
         ON DELETE CASCADE
 );
@@ -155,10 +172,12 @@ CREATE TABLE Promociones (
     Activa        TINYINT(1) NOT NULL DEFAULT 1,
     IdCreador     INT NULL,
     CreatedAt     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    IdCategoria   INT NULL,
     CONSTRAINT chk_promo_precio CHECK (PrecioPromo >= 0 AND PrecioPromo <= PrecioRegular),
     CONSTRAINT chk_promo_fechas CHECK (FechaFin >= FechaInicio),
     CONSTRAINT chk_promo_cupos  CHECK (Cupos IS NULL OR Cupos >= 0),
-    FOREIGN KEY (IdCreador) REFERENCES Usuarios(IdUsuario) ON DELETE SET NULL
+    FOREIGN KEY (IdCreador)   REFERENCES Usuarios(IdUsuario)      ON DELETE SET NULL,
+    FOREIGN KEY (IdCategoria) REFERENCES Categorias(IdCategoria)  ON DELETE SET NULL
 );
 
 -- -------------------------------------------------------
@@ -171,11 +190,16 @@ CREATE TABLE Pedidos (
     IdCliente        INT NOT NULL,
     Total            DECIMAL(10,2) NOT NULL,
     MetodoPago       VARCHAR(40) NOT NULL,
-    Estado           VARCHAR(30) NOT NULL,      -- 'Pagado (simulado)' | 'Pendiente de pago'
+    Estado           VARCHAR(30) NOT NULL,      -- 'Pagado (simulado)' | 'Pendiente de pago' | 'Cancelado' (el cliente) | 'Anulado' (el taller)
     CodigoReferencia VARCHAR(20) NOT NULL UNIQUE,
     Comprobante      VARCHAR(30) NULL,          -- n.º de comprobante de la transferencia simulada
     FechaPedido      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (IdCliente) REFERENCES Clientes(IdCliente) ON DELETE CASCADE
+    FechaPago        DATETIME NULL,             -- cuándo se cobró (la usa el total del día en Ventas)
+    MotivoAnulacion  VARCHAR(255) NULL,
+    FechaAnulacion   DATETIME NULL,
+    IdUsuarioAnula   INT NULL,
+    FOREIGN KEY (IdCliente)      REFERENCES Clientes(IdCliente) ON DELETE CASCADE,
+    FOREIGN KEY (IdUsuarioAnula) REFERENCES Usuarios(IdUsuario) ON DELETE SET NULL
 );
 
 CREATE TABLE PedidoDetalles (
@@ -253,6 +277,71 @@ CREATE TABLE MovimientosInventario (
     FOREIGN KEY (IdOrdenCompra) REFERENCES OrdenesCompra(IdOrdenCompra) ON DELETE SET NULL,
     FOREIGN KEY (IdUsuario)     REFERENCES Usuarios(IdUsuario)          ON DELETE SET NULL
 );
+
+-- -------------------------------------------------------
+-- 13. FACTURAS (una por pedido pagado; los precios YA incluyen IVA 15 %)
+--     Guarda una copia de los datos del cliente al emitirla.
+-- -------------------------------------------------------
+CREATE TABLE Facturas (
+    IdFactura      INT AUTO_INCREMENT PRIMARY KEY,
+    Numero         VARCHAR(20) NOT NULL UNIQUE,      -- 001-001-000000001
+    IdPedido       INT NOT NULL UNIQUE,
+    FechaEmision   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ClienteNombre  VARCHAR(200) NOT NULL,
+    ClienteCedula  VARCHAR(10)  NULL,
+    ClienteCorreo  VARCHAR(100) NOT NULL,
+    ClienteTelefono VARCHAR(10) NULL,
+    PorcentajeIva  DECIMAL(4,2) NOT NULL DEFAULT 15.00,
+    Subtotal       DECIMAL(10,2) NOT NULL,
+    Iva            DECIMAL(10,2) NOT NULL,
+    Total          DECIMAL(10,2) NOT NULL,
+    EnviadaEn      DATETIME NULL,                    -- última vez que se envió por correo
+    FOREIGN KEY (IdPedido) REFERENCES Pedidos(IdPedido) ON DELETE CASCADE
+);
+
+-- -------------------------------------------------------
+-- 14. CARRITO (guardado en la base de datos: sobrevive al cerrar sesión)
+-- -------------------------------------------------------
+CREATE TABLE CarritoItems (
+    IdCliente   INT NOT NULL,
+    IdPromocion INT NOT NULL,
+    CreatedAt   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (IdCliente, IdPromocion),
+    FOREIGN KEY (IdCliente)   REFERENCES Clientes(IdCliente)      ON DELETE CASCADE,
+    FOREIGN KEY (IdPromocion) REFERENCES Promociones(IdPromocion) ON DELETE CASCADE
+);
+
+-- -------------------------------------------------------
+-- 15. SEGURIDAD: intentos de acceso (límite de intentos) y auditoría
+--     IntentosAcceso guarda solo los intentos FALLIDOS recientes de login y los registros por IP.
+-- -------------------------------------------------------
+CREATE TABLE IntentosAcceso (
+    IdIntento INT AUTO_INCREMENT PRIMARY KEY,
+    Tipo      VARCHAR(20)  NOT NULL,                 -- 'login' | 'registro'
+    Clave     VARCHAR(100) NOT NULL,                 -- correo (login) o IP (registro)
+    Ip        VARCHAR(45)  NULL,
+    CreatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_intentos_clave (Tipo, Clave, CreatedAt),
+    INDEX idx_intentos_ip (Tipo, Ip, CreatedAt)
+);
+
+CREATE TABLE Auditoria (
+    IdAuditoria INT AUTO_INCREMENT PRIMARY KEY,
+    IdUsuario   INT NULL,
+    Correo      VARCHAR(100) NULL,
+    Accion      VARCHAR(40)  NOT NULL,
+    Detalle     VARCHAR(255) NULL,
+    Ip          VARCHAR(45)  NULL,
+    CreatedAt   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_auditoria_accion (Accion),
+    INDEX idx_auditoria_fecha (CreatedAt),
+    FOREIGN KEY (IdUsuario) REFERENCES Usuarios(IdUsuario) ON DELETE SET NULL
+);
+
+-- Categorías iniciales (se pueden editar o desactivar desde la aplicación)
+INSERT INTO Categorias (Nombre, Ambito) VALUES
+('General', 'Ambos'), ('Mantenimiento', 'Ambos'), ('Frenos', 'Ambos'),
+('Motor', 'Ambos'), ('Lubricantes', 'Ambos'), ('Suspensión', 'Ambos'), ('Eléctrico', 'Ambos');
 
 -- =========================================================
 -- SEMILLA MÍNIMA: solo el usuario Admin

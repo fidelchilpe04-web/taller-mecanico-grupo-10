@@ -19,6 +19,9 @@ $cancelado = $pedido['Estado'] === 'Cancelado';
         <?php endif; ?>
         <div><div style="color:var(--text-muted); font-size:.8rem;">Total</div><strong>$<?= number_format((float) $pedido['Total'], 2) ?></strong></div>
     </div>
+    <?php if ($pedido['Estado'] === 'Pagado (simulado)'): ?>
+        <div style="margin-top:14px;"><a href="index.php?ruta=factura&id=<?= (int) $pedido['IdPedido'] ?>" class="btn btn-primary">🧾 Ver / imprimir factura</a></div>
+    <?php endif; ?>
     <?php if ($pendiente): ?>
         <div class="alert-warn" style="margin:16px 0 0;">
             <strong>Falta pagar.</strong> Imprime tu orden de pago y llévala al taller. Mientras no pagues, puedes cancelar el pedido.

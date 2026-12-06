@@ -58,6 +58,11 @@ proyecto/
 │   │   ├── PromocionController.php    ← CRUD de promociones (Admin / Recepción)
 │   │   ├── ProveedorController.php    ← proveedores / distribuidores (Admin / Recepción)
 │   │   ├── OrdenCompraController.php  ← pedidos a proveedores y recepción de mercadería (Admin / Recepción)
+│   │   ├── CategoriaController.php    ← CRUD de categorías (repuestos y promociones)
+│   │   ├── VentaController.php        ← módulo de ventas: filtros, total del día, cobrar, anular, CSV
+│   │   ├── FacturaController.php      ← factura imprimible (IVA 15 %) y envío por correo
+│   │   ├── DashboardController.php    ← panel del Admin
+│   │   ├── AuditoriaController.php    ← registro de auditoría (Admin)
 │   │   └── VerificacionController.php ← verificar correo y cambiar contraseña con código
 │   ├── models/                ← entidades + clases Repository (todo el SQL vive aquí)
 │   │   ├── Vehiculo.php, VehiculoRepository.php
@@ -80,12 +85,13 @@ proyecto/
 │       ├── Csrf.php           ← generación y validación de token CSRF
 │       ├── Config.php         ← lectura de config/.env y variables de entorno
 │       ├── PagoSimulado.php   ← validación de formato del pago simulado (tarjeta / transferencia / taller)
+│       ├── Auditoria.php, LimiteIntentos.php ← registro de auditoría y límite de intentos de login / registro
+│       ├── Validador.php, Csv.php ← cédula ecuatoriana (módulo 10) y exportación CSV segura
 │       └── Mailer.php         ← envío de correo (log / SMTP / Brevo)
 ├── config/
 │   └── .env.example           ← plantilla de credenciales de BD (copiar como .env)
 ├── database/
 │   ├── esquema.sql            ← creación completa de tablas + semilla del usuario Admin (instalaciones nuevas)
-│   └── migracion_001_inventario.sql ← solo lo nuevo, para actualizar una base que ya existe (se ejecuta a mano, una vez)
 ├── docs/
 │   └── auditoria_owasp.md     ← checklist de seguridad OWASP Top 10
 ├── Dockerfile                 ← cómo construir y ejecutar el proyecto en Railway (PHP 8.2 + pdo_mysql)
@@ -108,8 +114,9 @@ proyecto/
 3. Importar la base de datos: abrir phpMyAdmin → pestaña "Importar" →
    seleccionar `database/esquema.sql`.
    > **Si ya tenías la base creada, NO reimportes `esquema.sql`.** Ejecuta en su lugar, una sola vez y desde la
-   > pestaña SQL de phpMyAdmin, `database/migracion_001_inventario.sql` (crea las tablas nuevas y conserva los datos:
-   > el stock que ya tenían los repuestos pasa a ser su movimiento «Inicial»).
+   > pestaña SQL de phpMyAdmin, las migraciones que te falten, **en orden**: `database/migracion_001_inventario.sql` y luego
+   > `database/migracion_002_ventas_clientes_seguridad.sql` (crean las tablas nuevas y conservan los datos: el stock que ya
+   > tenían los repuestos pasa a ser su movimiento «Inicial», y las ventas ya pagadas se consideran cobradas el día del pedido).
    > Antes de importar en un servidor público, generar una contraseña real para el usuario Admin
    > (ver sección 5) y reemplazar el valor de ejemplo en el `INSERT` del script.
 
@@ -163,7 +170,14 @@ acceso se verifica en el servidor, en `public/index.php`, no solo ocultando boto
 | Gestionar mecánicos / registrar usuarios | ✅ | ❌ | ❌ |
 | Ver todas las órdenes activas | ✅ | ✅ | ❌ (solo las suyas) |
 | Cambiar el estado de una orden | ✅ | ✅ | ✅ |
-| Ver clientes registrados y exportar CSV | ✅ | ❌ | ❌ |
+| Ver, buscar, registrar, editar y desactivar clientes | ✅ | ✅ | ❌ |
+| Exportar CSV de clientes (completo y anónimo) | ✅ | ❌ | ❌ |
+| Módulo de Ventas: ver, cobrar pedidos pendientes, anular con motivo, exportar CSV | ✅ | ✅ | ❌ |
+| Ver / imprimir / reenviar la factura de una venta | ✅ | ✅ | ❌ |
+| Categorías: crear, editar, activar/desactivar | ✅ | ✅ | ❌ |
+| Categorías: eliminar | ✅ | ❌ | ❌ |
+| Exportar CSV de repuestos | ✅ | ✅ | ❌ |
+| Dashboard y registro de auditoría | ✅ | ❌ | ❌ |
 | Ver / crear / editar / pausar promociones del catálogo | ✅ | ✅ | ❌ |
 | Eliminar promociones | ✅ | ❌ | ❌ |
 | Cambiar su contraseña olvidada con código por correo | ✅ | ✅ | ✅ |
@@ -201,7 +215,8 @@ personal del taller). Se diferencia de los otros tres en que:
 | Ver sus solicitudes | `cliente/ordenes` | Estado, mecánico asignado y costo, cuando el taller los defina. |
 | Confirmar su correo | `auth/verificar-correo` | Tras registrarse recibe un código de 6 dígitos; hasta ingresarlo no puede iniciar sesión. |
 | Ver el catálogo de promociones | `cliente/catalogo` | Solo las promociones activas, vigentes hoy y con cupos. |
-| Usar el carrito | `cliente/carrito` | Agregar / quitar promociones (una unidad por promoción). El carrito guarda solo ids; los precios se leen siempre de la BD. |
+| Usar el carrito | `cliente/carrito` | Agregar / quitar promociones (una unidad por promoción). El carrito se **guarda en la base de datos** (`CarritoItems`): sobrevive al cerrar sesión. Solo guarda ids; los precios se leen siempre de la BD. |
+| Ver / imprimir su factura | `factura` | De cada compra pagada: número, sus datos, IVA 15 % y total. También le llega por correo. |
 | Comprar (simulado) | `cliente/checkout` | Elige uno de SUS vehículos y un método de pago. **No se cobra nada:** el pago es simulado (ver 6.6). Genera un pedido y una Orden de Trabajo por promoción, que el taller ve en «Órdenes Activas». |
 | Ver sus compras | `cliente/pedidos` | Historial y detalle de cada pedido, con el estado del servicio. |
 | Cerrar sesión | `auth/logout` | — |
@@ -223,9 +238,10 @@ texto plano, ve una pantalla normal ("No tienes acceso a esta área",
     estado, costo y el mismo `IdCliente` para poder cruzarla con el export
     de Clientes en Power BI — pensado para cumplir, sin datos personales,
     lo que pide la actividad de Sistema de Información Avanzada (SIA).
-- Anti-abuso básico en el registro público: honeypot (campo oculto que un
+- Anti-abuso en el registro público: honeypot (campo oculto que un
   bot llena y un humano no ve) + token CSRF + contraseña mínima de 8
-  caracteres. No incluye *rate limiting* real (ver limitaciones, sección 13).
+  caracteres + máximo 5 registros por IP cada hora (ver 6.9). Al registrarse se piden **apellidos y cédula**
+  (validada con el algoritmo módulo 10 de la cédula ecuatoriana y única por cliente).
 
 ---
 
@@ -365,9 +381,58 @@ bancaria y los datos no se guardan**. `PagoSimulado::validar()` solo revisa el f
 
 ---
 
+## 6.7 Clientes: cédula, búsqueda y desactivación
+
+Menú «👥 Clientes» (Admin y Recepción). Cada cliente tiene nombres, **apellidos** y **cédula** (10 dígitos, validada y única).
+
+- **Búsqueda** por nombre, apellido, cédula, correo o teléfono, y filtro de activos / inactivos.
+- **Registrar** (`clientes/crear`): para el cliente que llega al taller; se le asigna una contraseña temporal y la cuenta nace con el correo verificado.
+- **Editar** (`clientes/editar`): datos personales. El correo lo cambia el propio cliente desde su cuenta.
+- **Desactivar / reactivar** (`clientes/estado`) en vez de borrar: un cliente desactivado no puede iniciar sesión (y si ya tenía una sesión abierta, se le cierra en su siguiente clic), pero sus vehículos, compras y facturas se conservan.
+- Los clientes que ya existían antes de esta versión quedan con la cédula vacía («sin registrar»): se completa con «Editar».
+- CSV completo (Admin) con apellido, cédula y estado; el CSV anónimo para Power BI sigue sin datos personales.
+
+## 6.8 Categorías
+
+Menú «🗂️ Categorías» (Admin y Recepción; eliminar solo Admin). Una categoría se puede usar en **repuestos**, en **promociones** o en ambos
+(«Ámbito»). Los repuestos se pueden buscar y filtrar por categoría; en el catálogo cada promoción muestra la suya.
+Una categoría desactivada deja de ofrecerse en los formularios; si se elimina, lo que la usaba queda «sin categoría».
+Vienen sembradas: General, Mantenimiento, Frenos, Motor, Lubricantes, Suspensión y Eléctrico.
+
+## 6.9 Ventas, factura y dashboard
+
+**Ventas** (menú «💵 Ventas», Admin y Recepción). Una venta es un pedido del catálogo o el pago de una orden.
+- Arriba: **cobrado hoy** (por fecha de pago), **pendiente de cobro** y anuladas hoy. Filtros por fechas, estado y texto (referencia, cliente, cédula, correo).
+- **Detalle** de cada venta (cliente, método, comprobante, líneas, estado del servicio).
+- **Cambio de estado:** los pedidos «Pendiente de pago» (pago en el taller) se cobran con «Registrar pago recibido», que además emite la factura.
+- **Anulación** con motivo obligatorio: devuelve los cupos, retira las órdenes que el taller aún no empezó (las que ya tenían trabajo se conservan y se avisa) y deja constancia de quién anuló y cuándo. El dinero ya cobrado se devuelve aparte, en el mostrador.
+- Estados: `Pagado (simulado)`, `Pendiente de pago`, `Cancelado` (lo cancela el cliente antes de pagar) y `Anulado` (lo anula el taller).
+- **CSV de ventas** con los mismos filtros.
+
+**Factura.** Se emite sola cuando un pedido queda pagado (`FacturaService`): número `001-001-000000001`, datos del cliente (copia de ese momento),
+líneas y total. **Los precios del taller ya incluyen el IVA del 15 %**, así que la factura desglosa `Subtotal = Total / 1,15` e `IVA = Total − Subtotal`
+(ej.: $59,90 → subtotal $52,09 + IVA $7,81). Se puede imprimir (el menú se oculta al imprimir) y se envía por correo al cliente
+(el cliente o el personal pueden reenviarla; máximo una vez por minuto). Si la venta se anula, la factura se marca «ANULADA».
+Es un documento de práctica académica, no un comprobante electrónico autorizado por el SRI.
+
+**Dashboard** (solo Admin): ventas del día y del mes, ventas de los últimos 7 días, órdenes de trabajo por estado, pedidos por estado y repuestos con stock bajo (5 unidades o menos).
+
+**CSV disponibles:** clientes (completo y anónimo), solicitudes de servicio (Power BI), **ventas** y **repuestos**. Todos salen con UTF-8 (tildes bien en Excel)
+y las celdas que empiezan con `= + - @` se neutralizan para evitar fórmulas maliciosas al abrirlos.
+
+## 6.10 Seguridad: límite de intentos y auditoría
+
+- **Login:** 5 contraseñas incorrectas seguidas con el mismo correo bloquean ese correo durante 15 minutos (aunque después escriba la clave correcta); además, una misma IP no puede acumular más de 20 fallos en 15 minutos. Un ingreso correcto reinicia el contador. Se avisa «te quedan N intentos» cuando faltan 2 o menos.
+- **Registro de clientes:** máximo 5 registros por IP por hora.
+- Los intentos se guardan en `IntentosAcceso` (se limpian solos pasado un día). Detrás de Railway la IP se toma de `X-Forwarded-For`; sirve para limitar abusos, no como prueba fuerte de identidad.
+- **Auditoría** (menú «🛡️ Auditoría», solo Admin, tabla `Auditoria`): inicios de sesión correctos, fallidos y bloqueados, cierres de sesión, registros, cambios de contraseña y de correo, altas/ediciones/desactivaciones de clientes, cobros, anulaciones y facturas, recepciones de compras, ajustes de inventario, categorías y altas de usuarios. Con filtros por acción, texto y fechas. Nunca se guardan contraseñas ni datos de pago.
+- La hora de la sesión de MySQL se ajusta a la zona de la app (`APP_TIMEZONE`, Ecuador por defecto) para que «las ventas de hoy» no cambien de día a las 19:00 en un servidor en UTC.
+
+---
+
 ## 7. Base de datos
 
-15 tablas relacionadas (script completo en `database/esquema.sql`):
+20 tablas relacionadas (script completo en `database/esquema.sql`):
 
 - **Usuarios** — cuentas de acceso (correo, contraseña con `password_hash`, rol: Admin/Mecanico/Recepcion/Cliente).
 - **Mecanicos** — personal del taller; `IdUsuario` (opcional) vincula un mecánico a su cuenta de login.
@@ -377,10 +442,14 @@ bancaria y los datos no se guardan**. `PagoSimulado::validar()` solo revisa el f
 - **Proveedores**, **OrdenesCompra** y **OrdenCompraDetalle** — distribuidores y pedidos de reposición (sección 6.5).
 - **OrdenesTrabajo** — entidad central: `FOREIGN KEY` hacia `Vehiculos` (`ON DELETE RESTRICT`) y `Mecanicos` (`ON DELETE SET NULL`).
 - **DetallesRepuestosOrden** — repuestos usados en cada orden (ahora se llena desde la pantalla «Repuestos» de cada orden); `FOREIGN KEY` hacia `OrdenesTrabajo` (`ON DELETE CASCADE`) y `Repuestos` (`ON DELETE RESTRICT`).
-- **Clientes** — perfil del registro público (teléfono, fecha de nacimiento, ciudad, género); `FOREIGN KEY IdUsuario → Usuarios` (`ON DELETE CASCADE`).
+- **Clientes** — perfil del registro público (apellido, cédula única, teléfono, fecha de nacimiento, ciudad, género, `Activo`); `FOREIGN KEY IdUsuario → Usuarios` (`ON DELETE CASCADE`).
+- **Categorias** — compartidas por `Repuestos.IdCategoria` y `Promociones.IdCategoria` (`ON DELETE SET NULL`).
+- **Facturas** — una por pedido pagado (`IdPedido` único), con copia de los datos del cliente y el desglose de IVA.
+- **CarritoItems** — carrito guardado en la base de datos (`IdCliente`, `IdPromocion`).
+- **IntentosAcceso** y **Auditoria** — límite de intentos de login/registro y registro de auditoría (sección 6.10).
 - **CodigosVerificacion** — códigos de 6 dígitos hasheados, con vencimiento, intentos y estado (confirmar correo / cambiar contraseña).
 - **Promociones** — catálogo: precios, fechas, cupos, activa/pausada, quién la creó.
-- **Pedidos** y **PedidoDetalles** — compra simulada; el detalle guarda copia del título y precio y enlaza con la `OrdenTrabajo` generada (`ON DELETE SET NULL`).
+- **Pedidos** y **PedidoDetalles** — compra simulada y venta; el detalle guarda copia del título y precio y enlaza con la `OrdenTrabajo` generada (`ON DELETE SET NULL`). `Pedidos` guarda `FechaPago` y los datos de anulación.
 
 `Usuarios` suma la columna `CorreoVerificado`.
 
@@ -489,7 +558,7 @@ de extensiones de PHP.
    contraseña real para el Admin (no dejar `admin123`).
    **Correo en Railway:** agregar también `MAIL_DRIVER=brevo`, `BREVO_API_KEY`, `MAIL_FROM` y `MAIL_FROM_NAME`
    (sección 6.2). No uses `smtp` en planes Free/Trial/Hobby: Railway bloquea el SMTP saliente.
-   Si la base de Railway ya existía, ejecutar `database/migracion_001_inventario.sql` una vez (pestaña SQL de phpMyAdmin).
+   Si la base de Railway ya existía, ejecutar en orden `database/migracion_001_inventario.sql` y `database/migracion_002_ventas_clientes_seguridad.sql`, una vez cada una (pestaña SQL de phpMyAdmin).
 6. En el servicio de la app → *Settings* → *Networking* → *Generate
    Domain* → obtiene la URL pública (ej.
    `tuproyecto-production.up.railway.app`), lista para compartir.
@@ -498,11 +567,10 @@ de extensiones de PHP.
 
 ## 13. Limitaciones conocidas / fuera de alcance
 
-- Rate limiting o bloqueo tras múltiples intentos fallidos de login/registro: no implementado (solo el honeypot básico en el registro de Clientes).
-- Log de auditoría de accesos: no implementado.
+- El límite de intentos de login es por correo e IP; un atacante podría bloquear temporalmente el correo de otra persona fallando a propósito (compromiso habitual frente a la fuerza bruta). La IP detrás de un proxy proviene de `X-Forwarded-For` y puede falsificarse.
 - Los límites de la verificación por correo son por correo+propósito (1/min, 5/h, 5 intentos por código); no hay límite por IP.
 - La compra es una **simulación**: no se integra ninguna pasarela de pago, no se verifica que la tarjeta sea real y no se almacenan sus datos.
-- El carrito vive en la sesión: se pierde al cerrar sesión.
+- La factura es de práctica académica: no está autorizada por el SRI (sin clave de acceso ni firma electrónica).
 - Cambiar la contraseña no cierra las sesiones que ya estuvieran abiertas en otros dispositivos.
 
 ## Navegación, inicio público y correo sin confirmar

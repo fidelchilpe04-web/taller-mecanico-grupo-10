@@ -2,10 +2,13 @@
 
 namespace App\Controllers;
 
+use App\Core\Auditoria;
 use App\Core\Auth;
+use App\Core\LimiteIntentos;
 use App\Core\Csrf;
 use App\Core\Database;
 use App\Core\Mantenimiento;
+use App\Models\CarritoRepository;
 use App\Models\ClienteRepository;
 use App\Models\CodigoVerificacionRepository;
 use App\Models\PromocionRepository;
@@ -58,22 +61,44 @@ class AuthController
             } else {
                 $correo = trim($_POST['correo'] ?? '');
                 $clave  = $_POST['password'] ?? '';
-                $usuario = $correo !== '' ? $this->usuarios->buscarPorCorreo($correo) : null;
 
-                if ($usuario && password_verify($clave, $usuario['Password'])) {
-                    // Sitio en mantenimiento: solo el Admin abre sesión.
-                    if (Mantenimiento::activo() && $usuario['Rol'] !== 'Admin') {
-                        Mantenimiento::mostrar();
+                // Límite de intentos: 5 fallos por correo (o 20 por IP) en 15 minutos bloquean el acceso un rato.
+                $espera = LimiteIntentos::loginBloqueado($correo);
+                if ($espera > 0) {
+                    Auditoria::registrar('login_bloqueado', 'Intento durante el bloqueo', null, mb_substr($correo, 0, 100));
+                    $error = 'Demasiados intentos fallidos. Espera ' . LimiteIntentos::formatoEspera($espera) . ' e inténtalo de nuevo.';
+                } else {
+                    $usuario = $correo !== '' ? $this->usuarios->buscarPorCorreo($correo) : null;
+
+                    if ($usuario && password_verify($clave, $usuario['Password'])) {
+                        // Sitio en mantenimiento: solo el Admin abre sesión.
+                        if (Mantenimiento::activo() && $usuario['Rol'] !== 'Admin') {
+                            Mantenimiento::mostrar();
+                        }
+
+                        // Cliente desactivado por el taller: la clave es correcta pero no entra.
+                        if (!(new ClienteRepository())->usuarioActivo((int) $usuario['IdUsuario'])) {
+                            Auditoria::registrar('login_fallido', 'Cuenta de cliente desactivada', (int) $usuario['IdUsuario'], $usuario['Correo']);
+                            $error = 'Tu cuenta está desactivada. Comunícate con el taller para reactivarla.';
+                        } else {
+                            LimiteIntentos::loginExitoso($correo);
+                            // El correo sin confirmar YA NO impide entrar: la cuenta funciona y un aviso
+                            // permanente (partials/aviso_correo.php) invita a confirmarlo desde el panel.
+                            Auth::iniciarSesionUsuario($usuario);
+                            Auditoria::registrar('login_ok', 'Rol ' . $usuario['Rol']);
+                            header('Location: index.php?ruta=' . self::destinoInicial());
+                            exit;
+                        }
+                    } else {
+                        $quedan = LimiteIntentos::loginFallo($correo);
+                        Auditoria::registrar('login_fallido', 'Correo o contraseña incorrectos', null, mb_substr($correo, 0, 100));
+                        $error = 'Correo o contraseña incorrectos.'
+                            . ($quedan > 0 && $quedan <= 2 ? ' Te quedan ' . $quedan . ' intento' . ($quedan > 1 ? 's' : '') . ' antes de un bloqueo temporal.' : '');
+                        if ($quedan === 0) {
+                            $error = 'Demasiados intentos fallidos. Espera ' . LimiteIntentos::formatoEspera(LimiteIntentos::LOGIN_VENTANA) . ' e inténtalo de nuevo.';
+                        }
                     }
-
-                    // El correo sin confirmar YA NO impide entrar: la cuenta funciona y un aviso
-                    // permanente (partials/aviso_correo.php) invita a confirmarlo desde el panel.
-                    Auth::iniciarSesionUsuario($usuario);
-                    header('Location: index.php?ruta=' . self::destinoInicial());
-                    exit;
                 }
-
-                $error = 'Correo o contraseña incorrectos.';
             }
         }
 
@@ -97,8 +122,8 @@ class AuthController
         $id = (int) ($retorno['agregar'] ?? 0);
         if ($id > 0) {
             $vigentes = (new PromocionRepository())->listarVigentesPorIds([$id], date('Y-m-d'));
-            if ($vigentes && !in_array($id, array_map('intval', $_SESSION['carrito'] ?? []), true)) {
-                $_SESSION['carrito'][] = $id;
+            $cliente = (new ClienteRepository())->buscarPorIdUsuario((int) $_SESSION['usuario_id']);
+            if ($vigentes && $cliente && (new CarritoRepository())->agregar((int) $cliente['IdCliente'], $id)) {
                 Auth::flash('ok', '«' . $vigentes[0]['Titulo'] . '» se agregó a tu carrito.');
             }
         }
@@ -108,6 +133,7 @@ class AuthController
 
     public function logout(): void
     {
+        Auditoria::registrar('logout');
         Auth::cerrarSesion();
         header('Location: index.php?ruta=inicio');
         exit;
@@ -142,7 +168,8 @@ class AuthController
                 } else {
                     $hash = password_hash($clave, PASSWORD_DEFAULT);
                     // Cuenta de personal creada por el Admin: nace con el correo verificado.
-                    $this->usuarios->crear($nombre, $correo, $hash, $rol, true);
+                    $idNuevo = $this->usuarios->crear($nombre, $correo, $hash, $rol, true);
+                    Auditoria::registrar('usuario_creado', 'Usuario #' . $idNuevo . ' (' . $rol . ') ' . $correo);
                     $ok = true;
                 }
             }
@@ -183,25 +210,23 @@ class AuthController
 
             if (!Csrf::validar($_POST['csrf_token'] ?? null)) {
                 $error = 'Su sesión expiró. Actualice la página e intente de nuevo.';
+            } elseif (($espera = LimiteIntentos::registroBloqueado()) > 0) {
+                Auditoria::registrar('registro_bloqueado', 'Demasiados registros desde esta IP', null, 'anonimo');
+                $error = 'Se hicieron demasiados registros desde esta conexión. Inténtalo de nuevo en ' . LimiteIntentos::formatoEspera($espera) . '.';
             } else {
-                $nombre          = trim($_POST['nombre'] ?? '');
                 $correo          = trim($_POST['correo'] ?? '');
                 $clave           = $_POST['password'] ?? '';
                 $confirmar       = $_POST['password_confirmar'] ?? '';
-                $telefono        = trim($_POST['telefono'] ?? '');
-                $fechaNacimiento = trim($_POST['fechaNacimiento'] ?? '');
-                $ciudad          = trim($_POST['ciudad'] ?? '');
-                $genero          = $_POST['genero'] ?? '';
-                $generosValidos  = ['', 'Femenino', 'Masculino', 'Otro', 'Prefiero no decir'];
+                [$datos, $errorDatos] = ClienteController::validarDatos($_POST, null);
 
-                if ($nombre === '' || $correo === '' || strlen($clave) < 8) {
-                    $error = 'Complete nombre y correo; la contraseña debe tener al menos 8 caracteres.';
+                if ($errorDatos !== null) {
+                    $error = $errorDatos;
+                } elseif ($correo === '' || strlen($clave) < 8) {
+                    $error = 'Escribe tu correo; la contraseña debe tener al menos 8 caracteres.';
                 } elseif (!filter_var($correo, FILTER_VALIDATE_EMAIL)) {
                     $error = 'El correo no tiene un formato válido.';
                 } elseif ($clave !== $confirmar) {
                     $error = 'Las contraseñas no coinciden.';
-                } elseif (!in_array($genero, $generosValidos, true)) {
-                    $error = 'Valor de género inválido.';
                 } elseif (($existente = $this->usuarios->buscarPorCorreo($correo))
                     && (!$this->esClientePendiente($existente) || $this->usuarios->tieneActividad((int) $existente['IdUsuario']))) {
                     $error = 'Ya existe una cuenta registrada con ese correo.';
@@ -217,17 +242,16 @@ class AuthController
                         }
 
                         $hash = password_hash($clave, PASSWORD_DEFAULT);
-                        $idUsuario = $this->usuarios->crear($nombre, $correo, $hash, 'Cliente');
+                        $idUsuario = $this->usuarios->crear($datos['Nombre'], $correo, $hash, 'Cliente');
 
                         (new ClienteRepository())->crear(
-                            $idUsuario,
-                            $telefono !== '' ? $telefono : null,
-                            $fechaNacimiento !== '' ? $fechaNacimiento : null,
-                            $ciudad !== '' ? $ciudad : null,
-                            $genero !== '' ? $genero : null
+                            $idUsuario, $datos['Telefono'], $datos['FechaNacimiento'], $datos['Ciudad'], $datos['Genero'],
+                            $datos['Apellido'], $datos['Cedula']
                         );
 
                         $db->commit();
+                        LimiteIntentos::registroAnotar();
+                        Auditoria::registrar('registro_cliente', 'Registro público de cliente', $idUsuario, $correo);
                     } catch (\PDOException $e) {
                         $db->rollBack();
                         error_log('Error registrando cliente: ' . $e->getMessage());
@@ -299,6 +323,7 @@ class AuthController
                 $error = 'La nueva contraseña debe ser distinta de la actual.';
             } else {
                 (new UsuarioRepository())->actualizarPassword((int) $usuario['IdUsuario'], password_hash($nueva, PASSWORD_DEFAULT));
+                Auditoria::registrar('password_cambiada', 'Cambiada desde la cuenta');
                 unset($_SESSION['cambio_pass_fallos'], $_SESSION['cambio_pass_bloqueo']);
                 session_regenerate_id(true);
                 Csrf::regenerar();

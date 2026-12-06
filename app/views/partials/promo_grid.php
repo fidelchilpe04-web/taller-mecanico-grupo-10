@@ -27,6 +27,7 @@ $vacio = [
                 <?php if ($dias <= 7): ?><span class="etq etq-vence"><?= $vence ?></span><?php endif; ?>
             </div>
             <div class="promo-icono"><?= htmlspecialchars($p['Icono']) ?></div>
+            <?php if (!empty($p['Categoria'])): ?><div class="promo-cat"><?= htmlspecialchars($p['Categoria']) ?></div><?php endif; ?>
             <h3><?= htmlspecialchars($p['Titulo']) ?></h3>
             <?php if (!empty($p['Descripcion'])): ?>
                 <p class="promo-desc"><?= nl2br(htmlspecialchars($p['Descripcion'])) ?></p>

@@ -79,6 +79,7 @@ class OrdenClienteController
 
         try {
             $idPedido = $this->pedidos->pagarOrden((int) $cliente['IdCliente'], $idOrden, $metodo, $comprobante);
+            \App\Models\FacturaService::emitirYEnviar($idPedido);
             Auth::flash('ok', '¡Pago aprobado! (simulación: no se hizo ningún cobro real)');
             header('Location: index.php?ruta=cliente/pedido&id=' . $idPedido);
             exit;

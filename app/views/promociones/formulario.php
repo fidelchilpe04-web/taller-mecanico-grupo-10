@@ -41,6 +41,16 @@ $action = $esEditar
         </div>
 
         <div class="form-group">
+            <label class="form-label">Categoría</label>
+            <select name="idCategoria" class="form-control">
+                <option value="">Sin categoría</option>
+                <?php foreach (($categorias ?? []) as $c): ?>
+                    <option value="<?= (int) $c['IdCategoria'] ?>" <?= (int) ($promo['IdCategoria'] ?? 0) === (int) $c['IdCategoria'] ? 'selected' : '' ?>><?= htmlspecialchars($c['Nombre']) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+
+        <div class="form-group">
             <label class="form-label">Ícono</label>
             <select name="icono" class="form-control">
                 <?php foreach (PromocionController::ICONOS as $ico): ?>

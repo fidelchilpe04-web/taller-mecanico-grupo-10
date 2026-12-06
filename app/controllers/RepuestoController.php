@@ -4,6 +4,8 @@ namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Core\Csrf;
+use App\Core\Auditoria;
+use App\Models\CategoriaRepository;
 use App\Models\InventarioRepository;
 use App\Models\RepuestoRepository;
 
@@ -24,8 +26,30 @@ class RepuestoController
 
     public function listar(): void
     {
-        $repuestos = $this->repositorio->listarTodos();
-        $this->renderizar('repuestos/listar', ['repuestos' => $repuestos]);
+        $q = trim((string) ($_GET['q'] ?? ''));
+        $cat = isset($_GET['categoria']) && $_GET['categoria'] !== '' ? (int) $_GET['categoria'] : null;
+        $this->renderizar('repuestos/listar', [
+            'repuestos'  => $this->repositorio->listarTodos($q, $cat),
+            'q'          => $q,
+            'filtroCat'  => $cat,
+            'categorias' => (new CategoriaRepository())->listar('Repuestos'),
+        ]);
+    }
+
+    /** Descarga CSV del inventario con el stock calculado (Admin y Recepción). */
+    public function exportar(): void
+    {
+        $filas = $this->repositorio->listarTodos();
+        \App\Core\Csv::cabeceras('repuestos_taller.csv');
+        \App\Core\Csv::escribir(['IdRepuesto', 'Repuesto', 'Categoria', 'PrecioUnitario', 'Stock', 'Estado']);
+        foreach ($filas as $r) {
+            \App\Core\Csv::escribir([
+                $r['IdRepuesto'], $r['NombreRepuesto'], $r['Categoria'] ?? 'Sin categoría',
+                number_format((float) $r['PrecioUnitario'], 2, '.', ''), (int) $r['Stock'],
+                (int) $r['Stock'] <= \App\Models\DashboardRepository::STOCK_BAJO ? 'Stock bajo' : 'Normal',
+            ]);
+        }
+        exit;
     }
 
     public function crear(): void
@@ -39,13 +63,14 @@ class RepuestoController
                 $_POST['nombre'] ?? '',
                 (float) ($_POST['precioUnitario'] ?? 0),
                 max(0, (int) ($_POST['stock'] ?? 0)),
-                Auth::usuario()['id'] ?? null
+                Auth::usuario()['id'] ?? null,
+                (new CategoriaRepository())->usable((int) ($_POST['idCategoria'] ?? 0), 'Repuestos')
             );
             header('Location: index.php?ruta=repuestos');
             exit;
         }
 
-        $this->renderizar('repuestos/formulario', ['repuesto' => null]);
+        $this->renderizar('repuestos/formulario', ['repuesto' => null, 'categorias' => (new CategoriaRepository())->listar('Repuestos', true)]);
     }
 
     public function editar(): void
@@ -62,12 +87,13 @@ class RepuestoController
                 $_POST['nombre'] ?? '',
                 (float) ($_POST['precioUnitario'] ?? 0)
             );
+            $this->repositorio->asignarCategoria($id, (new CategoriaRepository())->usable((int) ($_POST['idCategoria'] ?? 0), 'Repuestos'));
             header('Location: index.php?ruta=repuestos');
             exit;
         }
 
         $repuesto = $this->repositorio->buscarPorId($id);
-        $this->renderizar('repuestos/formulario', ['repuesto' => $repuesto]);
+        $this->renderizar('repuestos/formulario', ['repuesto' => $repuesto, 'categorias' => (new CategoriaRepository())->listar('Repuestos', true)]);
     }
 
     public function eliminar(): void
@@ -111,6 +137,7 @@ class RepuestoController
             }
             try {
                 $inventario->ajustar($id, (int) ($_POST['cantidad'] ?? 0), $_POST['motivo'] ?? '', Auth::usuario()['id'] ?? null);
+                Auditoria::registrar('ajuste_inventario', 'Repuesto #' . $id . ' (' . $repuesto['NombreRepuesto'] . '): ' . (int) ($_POST['cantidad'] ?? 0) . ' — ' . mb_substr((string) ($_POST['motivo'] ?? ''), 0, 120));
                 Auth::flash('ok', 'Ajuste registrado.');
                 header('Location: index.php?ruta=repuestos/movimientos&id=' . $id);
                 exit;

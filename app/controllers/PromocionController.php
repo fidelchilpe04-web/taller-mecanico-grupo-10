@@ -4,6 +4,7 @@ namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Core\Csrf;
+use App\Models\CategoriaRepository;
 use App\Models\PromocionRepository;
 
 /**
@@ -45,7 +46,7 @@ class PromocionController
         $datos = [
             'Titulo' => '', 'Descripcion' => '', 'Incluye' => '', 'Icono' => self::ICONOS[0],
             'PrecioRegular' => '', 'PrecioPromo' => '', 'FechaInicio' => $hoy, 'FechaFin' => $hoy,
-            'Cupos' => '', 'Activa' => true,
+            'Cupos' => '', 'Activa' => true, 'IdCategoria' => null,
         ];
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -141,6 +142,7 @@ class PromocionController
             'FechaFin'      => trim($_POST['fechaFin'] ?? ''),
             'Cupos'         => trim((string) ($_POST['cupos'] ?? '')),
             'Activa'        => isset($_POST['activa']),
+            'IdCategoria'   => (new CategoriaRepository())->usable((int) ($_POST['idCategoria'] ?? 0), 'Promociones'),
         ];
     }
 
@@ -221,6 +223,7 @@ class PromocionController
     private function renderizar(string $vista, array $datos): void
     {
         extract($datos);
+        $categorias = (new CategoriaRepository())->listar('Promociones', true);
         require __DIR__ . '/../views/' . $vista . '.php';
     }
 }
