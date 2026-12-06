@@ -1,5 +1,5 @@
 -- =========================================================
--- Taller Mecánico - Esquema de Base de Datos (instalación NUEVA; una base existente usa database/migracion_00X_*.sql)
+-- Taller Mecánico - Esquema de Base de Datos
 -- Grupo: 10
 -- Rol: Líder de Base de Datos / Backend MVC
 -- =========================================================

@@ -91,7 +91,7 @@ proyecto/
 ├── config/
 │   └── .env.example           ← plantilla de credenciales de BD (copiar como .env)
 ├── database/
-│   ├── esquema.sql            ← creación completa de tablas + semilla del usuario Admin (instalaciones nuevas)
+│   └── esquema.sql            ← ÚNICO script de base de datos: crea todas las tablas + semilla del usuario Admin
 ├── docs/
 │   └── auditoria_owasp.md     ← checklist de seguridad OWASP Top 10
 ├── Dockerfile                 ← cómo construir y ejecutar el proyecto en Railway (PHP 8.2 + pdo_mysql)
@@ -113,10 +113,6 @@ proyecto/
 
 3. Importar la base de datos: abrir phpMyAdmin → pestaña "Importar" →
    seleccionar `database/esquema.sql`.
-   > **Si ya tenías la base creada, NO reimportes `esquema.sql`.** Ejecuta en su lugar, una sola vez y desde la
-   > pestaña SQL de phpMyAdmin, las migraciones que te falten, **en orden**: `database/migracion_001_inventario.sql` y luego
-   > `database/migracion_002_ventas_clientes_seguridad.sql` (crean las tablas nuevas y conservan los datos: el stock que ya
-   > tenían los repuestos pasa a ser su movimiento «Inicial», y las ventas ya pagadas se consideran cobradas el día del pedido).
    > Antes de importar en un servidor público, generar una contraseña real para el usuario Admin
    > (ver sección 5) y reemplazar el valor de ejemplo en el `INSERT` del script.
 
@@ -364,7 +360,7 @@ Recepción pueda recibir el pedido):
    (puede ser menos; se puede recibir en partes). Cada recepción crea movimientos `Compra` dentro de una transacción.
    Al completarse todo la orden pasa a `Recibida`; también se puede `Cancelar` mientras esté pendiente.
 
-Tablas nuevas: `Proveedores`, `OrdenesCompra`, `OrdenCompraDetalle`, `MovimientosInventario` (y la columna `Pedidos.Comprobante`). Para una base existente están en `database/migracion_001_inventario.sql`.
+Tablas nuevas: `Proveedores`, `OrdenesCompra`, `OrdenCompraDetalle`, `MovimientosInventario` (y la columna `Pedidos.Comprobante`). 
 
 ## 6.6 Pago simulado y orden para pagar en el taller
 
@@ -558,7 +554,6 @@ de extensiones de PHP.
    contraseña real para el Admin (no dejar `admin123`).
    **Correo en Railway:** agregar también `MAIL_DRIVER=brevo`, `BREVO_API_KEY`, `MAIL_FROM` y `MAIL_FROM_NAME`
    (sección 6.2). No uses `smtp` en planes Free/Trial/Hobby: Railway bloquea el SMTP saliente.
-   Si la base de Railway ya existía, ejecutar en orden `database/migracion_001_inventario.sql` y `database/migracion_002_ventas_clientes_seguridad.sql`, una vez cada una (pestaña SQL de phpMyAdmin).
 6. En el servicio de la app → *Settings* → *Networking* → *Generate
    Domain* → obtiene la URL pública (ej.
    `tuproyecto-production.up.railway.app`), lista para compartir.
